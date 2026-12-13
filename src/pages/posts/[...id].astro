@@ -1,0 +1,23 @@
+---
+import { getCollection, render, type CollectionEntry } from 'astro:content';
+import PostMeta from '../../components/PostMeta.astro';
+import Reading from '../../layouts/Reading.astro';
+
+export async function getStaticPaths() {
+	const posts = await getCollection('posts');
+	return posts.map((post) => ({ params: { id: post.id }, props: { post } }));
+}
+
+interface Props {
+	post: CollectionEntry<'posts'>;
+}
+
+const { post } = Astro.props;
+const { title, date, category } = post.data;
+const { Content } = await render(post);
+---
+
+<Reading title={title}>
+	<PostMeta slot="metadata" date={date} category={category} />
+	<Content />
+</Reading>

@@ -1,0 +1,96 @@
+.prose {
+	color: var(--copy);
+	font-size: 1.125rem;
+	line-height: 1.8;
+	text-wrap: pretty;
+}
+
+.prose :where(p, ul, ol, figure, blockquote, pre, table) {
+	margin: 0 0 1em;
+}
+
+.prose :where(h1, h2, h3, h4, h5, h6) {
+	margin: 1.8em 0 0.6em;
+	color: var(--ink);
+	font-size: 1em;
+	font-weight: 600;
+	line-height: 1.4;
+}
+
+.prose h1 { font-size: 1.6em; }
+.prose h2 { font-size: 1.35em; }
+.prose h3 { font-size: 1.15em; }
+
+.prose :where(ul, ol) {
+	padding-inline-start: 1.5em;
+}
+
+.prose a {
+	text-decoration-line: underline;
+}
+
+.prose a:hover {
+	color: var(--muted);
+}
+
+.prose blockquote {
+	border-inline-start: 2px solid var(--muted);
+	padding-inline-start: 1em;
+	color: var(--muted);
+}
+
+.prose :where(code, pre, kbd, samp) {
+	font-family: 'Sarasa Mono SC', ui-monospace, monospace;
+}
+
+.prose :not(pre) > code {
+	font-size: 0.88em;
+	padding: 0.1em 0.25em;
+	background: var(--code);
+	border-radius: 3px;
+}
+
+.prose pre {
+	padding: 1rem 1.125rem;
+	background: var(--code);
+	border-radius: 6px;
+	color: var(--ink);
+	font-size: 0.875rem;
+	line-height: 1.65;
+	white-space: pre;
+}
+
+.prose :is(pre, table, math[display="block"], .katex-display, mjx-container[display="true"]) {
+	display: block;
+	max-width: 100%;
+	overflow-x: auto;
+	overflow-wrap: normal;
+}
+
+.prose table {
+	border-collapse: collapse;
+	font-size: 0.9em;
+}
+
+.prose :is(td, th) {
+	text-align: start;
+	padding: 0.5em 1em 0.5em 0;
+	border-bottom: 1px solid var(--muted);
+}
+
+.prose :where(img, video, svg, canvas) {
+	max-width: 100%;
+	height: auto;
+}
+
+.prose figcaption {
+	font-size: 0.875rem;
+	color: var(--muted);
+}
+
+.prose > .wide {
+	--width: min(100cqw - 2 * var(--edge), 48rem);
+	width: var(--width);
+	margin-inline: calc((100% - var(--width)) / 2);
+	overflow-x: auto;
+}

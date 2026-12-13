@@ -1,16 +1,102 @@
 ---
+import { getCollection } from 'astro:content';
+import PhaseCurves from '../components/PhaseCurves.astro';
+import PostMeta from '../components/PostMeta.astro';
+import Site from '../layouts/Site.astro';
+
+const posts = await getCollection('posts');
+posts.sort((a, b) => b.data.date.localeCompare(a.data.date) || a.id.localeCompare(b.id));
+const years = Map.groupBy(posts, (post) => post.data.date.slice(0, 4));
 ---
 
-<html lang="en">
-	<head>
-		<meta charset="utf-8" />
-		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-		<link rel="icon" href="/favicon.ico" />
-		<meta name="viewport" content="width=device-width" />
-		<meta name="generator" content={Astro.generator} />
-		<title>Astro</title>
-	</head>
-	<body>
-		<h1>Astro</h1>
-	</body>
-</html>
+<Site>
+	<h1>文章目录</h1>
+	<PhaseCurves />
+	<div class="frame">
+		{Array.from(years, ([year, entries]) => (
+			<section aria-labelledby={`year-${year}`}>
+				<h2 id={`year-${year}`}>{year}</h2>
+				<ul>
+					{entries.map(({ id, data }) => (
+						<li>
+							<a href={`/posts/${id}/`}>
+								<span class="title">{data.title}</span>
+								<PostMeta date={data.date} category={data.category} short />
+							</a>
+						</li>
+					))}
+				</ul>
+			</section>
+		))}
+	</div>
+</Site>
+
+<style>
+	h1 {
+		position: absolute;
+		margin: 0;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(100%);
+	}
+
+	section {
+		display: grid;
+		grid-template-columns: 25% minmax(0, 1fr);
+		align-items: start;
+	}
+
+	section + section {
+		margin-top: 2.75rem;
+	}
+
+	h2 {
+		margin: 0;
+		font-size: clamp(2.125rem, 7.2cqw, 3.25rem);
+		line-height: 1.06;
+		font-weight: 500;
+		letter-spacing: -0.04em;
+	}
+
+	ul {
+		list-style: none;
+		padding: 0;
+		margin: 0;
+	}
+
+	li + li {
+		margin-top: 0.875rem;
+	}
+
+	a {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		min-height: 44px;
+		text-decoration: none;
+	}
+
+	.title {
+		font-size: 1.125rem;
+		font-weight: 500;
+	}
+
+	a:hover .title {
+		text-decoration: underline 1px;
+	}
+
+	@container (max-width: 520px) {
+		section {
+			grid-template-columns: max(21%, 3.5rem) minmax(0, 1fr);
+		}
+
+		h2 {
+			font-size: clamp(1.375rem, 6.7cqw, 2.125rem);
+		}
+
+		.title {
+			font-size: 1rem;
+		}
+	}
+</style>
