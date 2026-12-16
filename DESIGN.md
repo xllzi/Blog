@@ -45,7 +45,10 @@
 | 篇目标题 | 18px，中等字重 | 16px |
 | 导航与元信息 | 导航 14px，元信息 13px | 同宽屏 |
 | 文章标题 | 27–44px，行高 1.3 | 随可用宽度缩放 |
-| 正文 | 18px，行高 1.8，栏宽上限约 512px | 保持字号和行高，栏宽随屏幕收窄 |
+| 正文 | 18px，行高 1.8，普通文章栏宽上限 32rem，Quarto 笔记为 56rem | 保持字号和行高，栏宽随屏幕收窄 |
+| 代码 | 优先使用本机 Monaspace Neon NF，缺少时加载自托管的 Xllzi Code，中文回退到 Sarasa Mono SC 或系统字体 | 代码块可横向滚动 |
+
+Xllzi Code 是基于 [Monaspace Neon NF Regular 1.400](https://github.com/githubnext/monaspace/releases/tag/v1.400) 制作的 WOFF2 子集，省略了私用区图标。[字体文件](public/fonts/xllzi-code.woff2)和[授权文本](public/fonts/OFL.txt)随站点发布。正文继续使用系统字体。
 
 ## 生成艺术
 

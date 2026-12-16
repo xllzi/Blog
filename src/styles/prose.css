@@ -1,3 +1,12 @@
+@font-face {
+	font-family: 'Xllzi Code';
+	src:
+		local('Monaspace Neon NF Regular'),
+		local('MonaspaceNeonNF-Regular'),
+		url('/fonts/xllzi-code.woff2') format('woff2');
+	font-display: swap;
+}
+
 .prose {
 	color: var(--copy);
 	font-size: 1.125rem;
@@ -40,7 +49,7 @@
 }
 
 .prose :where(code, pre, kbd, samp) {
-	font-family: 'Sarasa Mono SC', ui-monospace, monospace;
+	font-family: 'Xllzi Code', 'Sarasa Mono SC', ui-monospace, monospace;
 }
 
 .prose :not(pre) > code {
