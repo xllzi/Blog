@@ -22,6 +22,25 @@ category: 随笔
 
 需要比正文更宽的插图时，可在 Markdown 顶层使用 `<figure class="wide">…</figure>`，最大宽度为 48rem。代码块和宽表格可以在各自的区域内横向滚动。
 
+## 导入 Quarto 笔记
+
+在博客根目录运行 `npm ci` 后，可以从任意目录导入一篇可信的 `.qmd`。导入时需要 Quarto CLI 和笔记使用的计算环境。Mermaid 图还需要本机 Chromium，必要时用 `QUARTO_CHROMIUM` 指定可执行文件路径。
+
+```sh
+./scripts/qmd2astro ~/ai/dl/work/s1/learning.qmd --category 深度学习
+npm run build
+```
+
+也可以在笔记目录执行 `~/Projects/Blog/scripts/qmd2astro learning.qmd`。命令只更新博客里的文章文件，不提交 Git 或部署网站。
+
+- 在笔记的 YAML 头中填写 `title`。首层章节用 `#`，导入后从二级标题开始。
+- `--date 2026-12-16` 和 `--category 深度学习` 优先于笔记中的 `date` 和 `category`。两处都省略时沿用已导入的值，首次导入使用本地当天和“笔记”。
+- 文件名决定地址。例如 `learning.qmd` 生成 `src/content/posts/learning.json`，对应 `/posts/learning/`。用 `--slug neural-network` 可以另选地址。相同地址会更新已有的导入结果，保留原有 Markdown 文章。
+
+日常只编辑原始笔记，重新运行导入命令即可。提交生成的 JSON 后，构建站点只需要 Node.js。运行 `npm test` 可以检查导入流程，未安装 Quarto 时跳过实测渲染。
+
+脚本在临时工程中渲染，使用笔记同目录的 `_environment`，代码以笔记目录为工作目录。它使用博客自己的格式和过滤器，不继承原项目的 `_quarto.yml`。数学公式使用 MathML，Mermaid 转为 SVG，本地图片嵌入正文。依赖外部脚本的交互组件不在支持范围内。Quarto 会执行笔记中的代码，Astro 会直接插入导出的 HTML，请只导入可信内容。
+
 ## 本地开发
 
 使用 Node.js 22.23.4 或更高版本。在仓库根目录安装依赖并启动后台服务。

@@ -1,0 +1,150 @@
+#!/usr/bin/env node
+import { execFileSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync,
+	renameSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
+import { slug } from 'github-slugger';
+import { parse, stringify } from 'yaml';
+
+const posts = resolve(import.meta.dirname, '../src/content/posts');
+const usage = `用法：scripts/qmd2astro <文章.qmd> [--category 分类] [--date YYYY-MM-DD] [--slug 地址]
+标题取自文章的 title。首次导入缺省分类为“笔记”，日期为本地当天。
+Quarto 会执行文中的代码，请只导入可信的笔记。`;
+
+function readNote(file) {
+	const source = readFileSync(file, 'utf8');
+	const header = /^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/.exec(source);
+	if (!header) throw new Error('笔记开头需要 YAML 元数据和 title。');
+	return { meta: parse(header[1]), body: source.slice(header[0].length) };
+}
+
+function required(value, field) {
+	if (typeof value !== 'string' || !value.trim()) throw new Error(`${field} 必须是非空字符串。`);
+	return value.trim();
+}
+
+function metadata(meta, flags, previous) {
+	const title = required(meta?.title, 'title');
+	const category = required(flags.category ?? meta.category ?? previous?.category ?? '笔记', 'category');
+	const now = new Date();
+	const today = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+	const date = flags.date ?? meta.date ?? previous?.date ?? today;
+	const parsed = new Date(date);
+	if (typeof date !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(date) ||
+		isNaN(parsed) || parsed.toISOString().slice(0, 10) !== date) {
+		throw new Error('请通过 date 或 --date 提供有效的 YYYY-MM-DD 日期。');
+	}
+	return { title, date, category };
+}
+
+// Seed Mermaid's randomized paths, leaving any explicit diagram config intact.
+function seedDiagrams(body) {
+	const blocks = /^(`{3,}|~{3,})(.*)\r?\n[\s\S]*?^\1[ \t]*\r?$/gm;
+	return body.replace(blocks, (block, fence, info) => {
+		if (info.trim() !== '{mermaid}') return block;
+		const header = block.match(/^.*\r?\n(?:[ \t]*%%\|.*\r?\n)*/)[0];
+		const rest = block.slice(header.length);
+		if (/^\s*(---|%%\{)/.test(rest)) return block;
+		return header + '%%{init: {"handDrawnSeed": 1}}%%\n' + rest;
+	});
+}
+
+// Quarto supplies a fixed canvas size even for tall diagrams. Use the SVG's
+// own coordinates so the browser can scale the whole figure to the column.
+function normalizeDiagrams(html) {
+	return html.replace(/<svg id="(mermaid-figure-\d+)"[^>]*>[\s\S]*?<\/svg>/g, (svg, id) => {
+		const box = svg.match(/viewbox="[\d.-]+ [\d.-]+ ([\d.]+) ([\d.]+)"/i);
+		if (!box) return svg;
+		return svg.replace(/mermaid-\d{13}(?=_)/g, id)
+			.replace(/^<svg [^>]*>/, tag => tag.replace(/width="[^"]*"/, 'width="' + box[1] + '"')
+				.replace(/height="[^"]*"/, 'height="' + box[2] + '"'));
+	});
+}
+
+function render(file, note, dir) {
+	const cwd = dirname(file);
+	// Isolate Quarto's intermediate files and output from the author's existing exports.
+	writeFileSync(join(dir, '_quarto.yml'), 'project: {type: default}\n');
+	if (existsSync(join(cwd, '_environment'))) {
+		copyFileSync(join(cwd, '_environment'), join(dir, '_environment'));
+	}
+	writeFileSync(join(dir, 'body.html'), '$body$\n');
+	copyFileSync(join(import.meta.dirname, 'callouts.lua'), join(dir, 'callouts.lua'));
+	const config = {
+		...note.meta,
+		from: 'markdown-blank_before_header',
+		'output-file': 'article.html',
+		'resource-path': ['.', cwd],
+		filters: ['callouts.lua'],
+		format: { html: {
+			template: 'body.html', minimal: true, theme: 'none', wrap: 'none',
+			'syntax-highlighting': 'none', 'html-math-method': 'mathml',
+			'mermaid-format': 'svg', 'embed-resources': true, 'shift-heading-level-by': 1,
+		} },
+	};
+	writeFileSync(join(dir, 'article.qmd'), `---\n${stringify(config)}---\n${seedDiagrams(note.body)}`);
+	const env = { ...process.env };
+	if (!env.QUARTO_CHROMIUM && existsSync('/usr/bin/chromium')) env.QUARTO_CHROMIUM = '/usr/bin/chromium';
+	execFileSync('quarto', ['render', 'article.qmd', '--to', 'html', '--no-execute-daemon',
+		'--execute-dir', cwd, '--fail-if-warnings'], { cwd: dir, env, stdio: 'inherit' });
+
+	const document = readFileSync(join(dir, 'article.html'), 'utf8');
+	const html = document.match(/<body\b[^>]*>([\s\S]*)<\/body>/i)?.[1].trim();
+	if (!html) throw new Error('Quarto 没有生成正文。');
+	if (/<script\b|<(?:img|source|video|audio)\b[^>]*\bsrc="(?!data:)/i.test(html)) {
+		throw new Error('正文包含脚本或未嵌入的媒体，请改用静态图表和本地图片。');
+	}
+	// Drop random IDs on unnamed Jupyter cells to avoid changes on each export.
+	return normalizeDiagrams(html).replace(/<div id="[a-f0-9]{8}" class="cell" data-execution_count=/g,
+		'<div class="cell" data-execution_count=');
+}
+
+function main() {
+	const { values, positionals } = parseArgs({
+		allowPositionals: true,
+		options: {
+			help: { type: 'boolean', short: 'h' }, slug: { type: 'string' },
+			category: { type: 'string' }, date: { type: 'string' },
+		},
+	});
+	if (values.help) return console.log(usage);
+	if (positionals.length !== 1 || !positionals[0].endsWith('.qmd')) throw new Error(usage);
+	const file = resolve(positionals[0]);
+	const note = readNote(file);
+	const id = values.slug ?? slug(basename(file, '.qmd'));
+	if (!id || id !== slug(id) || id.startsWith('_')) throw new Error('请用 --slug 指定有效的文章地址，例如 learning。');
+	mkdirSync(posts, { recursive: true });
+	const target = join(posts, id + '.json');
+	for (const name of readdirSync(posts)) {
+		if ((name.endsWith('.md') && slug(basename(name, '.md')) === id) ||
+			(slug(name) === id && existsSync(join(posts, name, 'index.md')))) {
+			throw new Error(`/posts/${id}/ 已有 Markdown 文章，请换一个 --slug。`);
+		}
+	}
+	const previous = existsSync(target) ? JSON.parse(readFileSync(target, 'utf8')) : undefined;
+	if (previous !== undefined && previous?.generator !== 'qmd2astro') {
+		throw new Error(`拒绝覆盖 ${target}，请换一个 --slug。`);
+	}
+	const data = metadata(note.meta, values, previous);
+	const dir = mkdtempSync(join(tmpdir(), 'qmd2astro-'));
+	const pending = join(posts, `.${id}-${process.pid}.tmp`);
+	try {
+		const html = render(file, note, dir);
+		const article = { ...data, generator: 'qmd2astro', html };
+		writeFileSync(pending, JSON.stringify(article, null, 2) + '\n');
+		renameSync(pending, target);
+		console.log(`已导入 ${data.title}（${data.date} · ${data.category}）\n${target}\n/posts/${id}/`);
+	} finally {
+		rmSync(pending, { force: true });
+		rmSync(dir, { recursive: true, force: true });
+	}
+}
+
+try {
+	main();
+} catch (error) {
+	console.error('qmd2astro:', error.message);
+	process.exitCode = 1;
+}

@@ -94,3 +94,42 @@
 	margin-inline: calc((100% - var(--width)) / 2);
 	overflow-x: auto;
 }
+
+.quarto summary {
+	cursor: pointer;
+	font-size: 1rem;
+	font-weight: 500;
+	margin-bottom: 0.6rem;
+}
+
+.prose .quarto math[display="block"] {
+	display: block math;
+	padding-block: 0.5rem;
+}
+
+.quarto menclose[notation="box"] {
+	border: 1px solid;
+	padding: 0.2em;
+}
+
+.quarto svg[id^="mermaid-figure-"] {
+	display: block;
+	margin: 1.5rem auto;
+}
+
+/* Mermaid embeds its own ID-scoped colors in the SVG. */
+.quarto .flowchart .edgePaths path { stroke: var(--copy) !important; }
+.quarto .flowchart marker path {
+	fill: var(--copy) !important;
+	stroke: var(--copy) !important;
+}
+
+.quarto .flowchart .node :is(rect, path) {
+	fill: var(--code) !important;
+	stroke: var(--muted) !important;
+}
+
+.quarto .flowchart .nodeLabel p {
+	color: var(--ink) !important;
+	margin: 0;
+}
