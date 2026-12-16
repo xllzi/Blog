@@ -3,5 +3,5 @@
     path { fill: #090909 }
     @media (prefers-color-scheme: dark) { path { fill: #f4f4f4 } }
   </style>
-  <path d="M3 4h8l5 7.5L21 4h8l-9 12 9 12h-8l-5-7.5-5 7.5H3l9-12z"/>
+  <path fill-rule="evenodd" d="M14 3h4l13 25H1z M16 10l-6.5 13h13z"/>
 </svg>
