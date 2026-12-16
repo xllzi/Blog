@@ -12,8 +12,13 @@ function fixture(t) {
 	const source = join(root, 'notes/article.qmd');
 	mkdirSync(join(root, 'notes'));
 	for (const name of ['scripts', 'src', 'package.json', 'tsconfig.json', 'astro.config.mjs']) {
-		cpSync(name, join(root, name), { recursive: true });
+		cpSync(name, join(root, name), {
+			recursive: true,
+			filter: path => resolve(path) !== resolve('src/content/posts'),
+		});
 	}
+	mkdirSync(posts, { recursive: true });
+	writeFileSync(join(posts, 'example.md'), '---\ntitle: Markdown 示例\ndate: "2024-02-28"\ncategory: 测试\n---\n示例正文');
 	symlinkSync(resolve('node_modules'), join(root, 'node_modules'), 'dir');
 	const run = (...args) => spawnSync(process.execPath, args, {
 		cwd: root, encoding: 'utf8',
@@ -29,7 +34,7 @@ test('rejects invalid metadata and colliding paths before executing code', t => 
 	writeFileSync(join(posts, 'occupied.json'), '{}');
 	assert.match(convert('--date', '2026-02-29').stderr, /YYYY-MM-DD/);
 	assert.match(convert('--slug', '../escape').stderr, /有效的文章地址/);
-	assert.match(convert('--slug', 'hello').stderr, /Markdown/);
+	assert.match(convert('--slug', 'example').stderr, /Markdown/);
 	assert.match(convert('--slug', 'occupied').stderr, /拒绝覆盖/);
 	assert.equal(readFileSync(join(posts, 'occupied.json'), 'utf8'), '{}');
 });
@@ -85,5 +90,5 @@ $$
 	const page = path => readFileSync(join(root, 'dist', path, 'index.html'), 'utf8');
 	assert.match(page(''), /href="\/posts\/article\/"/);
 	assert.match(page('posts/article'), /<details><summary>[\s\S]*更新成功/);
-	assert.match(page('posts/hello'), /Hello/);
+	assert.match(page('posts/example'), /示例正文/);
 });

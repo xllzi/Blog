@@ -4,7 +4,7 @@ Astro 静态博客。首页按年份列出文章，蓝色曲线叠出的几何�
 
 ## 写文章
 
-在 `src/content/posts/` 下新建 Markdown 文件。文件名决定文章地址，例如 [hello.md](./src/content/posts/hello.md) 对应 `/posts/hello/`。
+在 `src/content/posts/` 下新建 Markdown 文件。文件名决定文章地址，例如 `first-post.md` 对应 `/posts/first-post/`。该目录中的文章都会随构建发布。导入测试只在临时目录中生成示例文章。
 
 ```markdown
 ---
