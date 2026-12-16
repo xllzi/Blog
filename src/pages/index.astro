@@ -1,6 +1,6 @@
 ---
 import { getCollection } from 'astro:content';
-import PhaseCurves from '../components/PhaseCurves.astro';
+import GradientDescent from '../components/GradientDescent.astro';
 import PostMeta from '../components/PostMeta.astro';
 import Site from '../layouts/Site.astro';
 
@@ -11,7 +11,7 @@ const years = Map.groupBy(posts, (post) => post.data.date.slice(0, 4));
 
 <Site>
 	<h1>文章目录</h1>
-	<PhaseCurves />
+	<GradientDescent />
 	<div class="frame">
 		{Array.from(years, ([year, entries]) => (
 			<section aria-labelledby={`year-${year}`}>

@@ -1,0 +1,27 @@
+<canvas id="gradient-descent" width="928" height="260" role="img" aria-label="折叠。蓝色闭合曲线随神经网络的预测缓慢扭转，变化较大的区域渐变为青色"></canvas>
+<script src="../scripts/gradient-descent.js"></script>
+
+<style>
+	canvas {
+		display: block;
+		width: min(72%, 36rem);
+		height: auto;
+		aspect-ratio: 928 / 260;
+		margin: 8px auto 32px;
+		color: var(--blue);
+		--cyan: #00b2d1;
+		pointer-events: none;
+	}
+
+	@media (prefers-color-scheme: dark) {
+		canvas {
+			--cyan: #67f4e8;
+		}
+	}
+
+	@media (scripting: none) {
+		canvas {
+			display: none;
+		}
+	}
+</style>
