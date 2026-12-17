@@ -2,6 +2,7 @@
 import { getCollection, render, type CollectionEntry } from 'astro:content';
 import PostMeta from '../../components/PostMeta.astro';
 import Reading from '../../layouts/Reading.astro';
+import { renderMath } from '../../lib/render-math.mjs';
 
 export async function getStaticPaths() {
 	const posts = await getCollection('posts');
@@ -17,9 +18,10 @@ const { title, date, category, html } = post.data;
 const isQuarto = post.filePath?.endsWith('.json');
 if (isQuarto && !html) throw new Error(`Missing HTML in ${post.filePath}`);
 const Content = isQuarto ? null : (await render(post)).Content;
+const article = isQuarto && html ? await renderMath(html) : null;
 ---
 
 <Reading title={title}>
 	<PostMeta slot="metadata" date={date} category={category} />
-	{Content ? <Content /> : <div class="quarto" set:html={html} />}
+	{Content ? <Content /> : <div class="quarto" set:html={article} />}
 </Reading>

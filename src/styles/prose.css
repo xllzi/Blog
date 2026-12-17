@@ -87,7 +87,7 @@
 	border-bottom: 1px solid var(--muted);
 }
 
-.prose :where(img, video, svg, canvas) {
+.prose :where(img, video, svg:not(mjx-container > svg), canvas) {
 	max-width: 100%;
 	height: auto;
 }
@@ -119,6 +119,29 @@
 .quarto menclose[notation="box"] {
 	border: 1px solid;
 	padding: 0.2em;
+}
+
+/* Keep Pandoc's semantic MathML available to screen readers. */
+.quarto .math-source {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+}
+
+.quarto mjx-container[display="true"] {
+	text-align: center;
+	padding-block: 0.5rem;
+	line-height: 0;
+}
+
+.quarto mjx-container > svg {
+	overflow: visible;
+}
+
+.quarto mjx-container[display="true"] > svg {
+	vertical-align: middle !important;
 }
 
 .quarto svg[id^="mermaid-figure-"] {

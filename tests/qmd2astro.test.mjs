@@ -48,8 +48,10 @@ title: "学习笔记"
 ---
 # 公式
 
+行内公式 $x < y$。
+
 $$
-x^2
+\\begin{bmatrix}a & b \\\\ c & d\\end{bmatrix}
 $$
 # 结果
 
@@ -90,5 +92,12 @@ $$
 	const page = path => readFileSync(join(root, 'dist', path, 'index.html'), 'utf8');
 	assert.match(page(''), /href="\/posts\/article\/"/);
 	assert.match(page('posts/article'), /<details><summary>[\s\S]*更新成功/);
+	const article = page('posts/article');
+	assert.equal(article.match(/<mjx-container\b/g)?.length, 2);
+	assert.match(article, /<mjx-container[^>]*display="true"[^>]*><svg/);
+	assert.match(article, /data-mml-node="mtable"/);
+	assert.match(article, /<span class="math-source"><math/);
+	assert.doesNotMatch(article, /<script[^>]*mathjax|data-mml-node="merror"/i);
+	assert.doesNotMatch(page('posts/example'), /<mjx-container|MJX-SVG-global-cache/);
 	assert.match(page('posts/example'), /示例正文/);
 });
