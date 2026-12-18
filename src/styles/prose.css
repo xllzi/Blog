@@ -111,6 +111,10 @@
 	margin-bottom: 0.6rem;
 }
 
+.quarto summary > :is(h2, h3, h4, h5, h6) {
+	display: inline;
+}
+
 .prose .quarto math[display="block"] {
 	display: block math;
 	padding-block: 0.5rem;

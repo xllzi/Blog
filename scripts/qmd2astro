@@ -3,21 +3,80 @@ import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync,
 	renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, extname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { slug } from 'github-slugger';
 import { parse, stringify } from 'yaml';
 
 const posts = resolve(import.meta.dirname, '../src/content/posts');
-const usage = `用法：scripts/qmd2astro <文章.qmd> [--category 分类] [--date YYYY-MM-DD] [--slug 地址]
-标题取自文章的 title。首次导入缺省分类为“笔记”，日期为本地当天。
-Quarto 会执行文中的代码，请只导入可信的笔记。`;
+const usage = `用法：scripts/qmd2astro <文章.qmd|笔记.ipynb> [--category 分类] [--date YYYY-MM-DD] [--slug 地址]
+首次导入缺省分类为“笔记”，日期为本地当天。
+.qmd 按 Quarto 配置执行代码，.ipynb 只使用已保存的输出。请只导入可信的笔记。`;
+
+function frontMatter(source) {
+	const header = /^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/.exec(source);
+	if (!header) return;
+	return { meta: parse(header[1]), body: source.slice(header[0].length) };
+}
+
+function collapsedHeading(cell) {
+	return cell.metadata?.['jp-MarkdownHeadingCollapsed'] === true || cell.metadata?.heading_collapsed === true;
+}
+
+// Carry the notebook's display state through Quarto to the Pandoc filter.
+function prepareCell(cell) {
+	let body = cell.source;
+	if (cell.cell_type === 'markdown') {
+		body = seedDiagrams(body);
+		if (collapsedHeading(cell)) body = `::::: {.qmd2astro-section}\n\n${body}\n\n:::::`;
+	} else if (cell.cell_type === 'code') {
+		const { jupyter, collapsed } = cell.metadata ?? {};
+		const source = jupyter?.source_hidden === true;
+		const output = (jupyter?.outputs_hidden ?? collapsed) === true;
+		if (source || output) {
+			cell.metadata['qmd2astro-fold'] = source && output ? 'both' : source ? 'source' : 'output';
+		}
+	}
+	// Quarto expects an array of lines even when Jupyter stores a single string.
+	cell.source = body.split(/(?<=\n)/);
+}
 
 function readNote(file) {
 	const source = readFileSync(file, 'utf8');
-	const header = /^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/.exec(source);
-	if (!header) throw new Error('笔记开头需要 YAML 元数据和 title。');
-	return { meta: parse(header[1]), body: source.slice(header[0].length) };
+	if (file.endsWith('.qmd')) {
+		const note = frontMatter(source);
+		if (!note) throw new Error('笔记开头需要 YAML 元数据和 title。');
+		return note;
+	}
+
+	const notebook = JSON.parse(source);
+	if (notebook?.nbformat !== 4 || !Array.isArray(notebook.cells) || !notebook.cells.length) {
+		throw new Error('需要包含单元格的 Jupyter Notebook（nbformat 4）。');
+	}
+	const { cells } = notebook;
+	for (const cell of cells) {
+		if (Array.isArray(cell.source)) cell.source = cell.source.join('');
+		if (typeof cell.source !== 'string') throw new Error('Notebook 单元格缺少有效的 source。');
+	}
+	const first = cells[0];
+	const header = ['raw', 'markdown'].includes(first.cell_type) && frontMatter(first.source);
+	if (header) {
+		if (header.body.trim()) first.source = header.body;
+		else cells.shift();
+	}
+	const { title, date, category } = notebook.metadata ?? {};
+	const meta = { title, date, category, ...header?.meta };
+	const intro = cells.find(cell => cell.cell_type === 'markdown');
+	if (intro && meta.title == null) {
+		const heading = /^\s*#[ \t]+([^\r\n]+)(?:\r?\n|$)/.exec(intro.source);
+		if (heading) {
+			meta.title = heading[1].trim();
+			intro.source = intro.source.slice(heading[0].length);
+			if (collapsedHeading(intro)) intro.source = '# 查看正文\n\n' + intro.source;
+		}
+	}
+	meta.title ??= basename(file, '.ipynb');
+	return { meta, notebook };
 }
 
 function required(value, field) {
@@ -84,10 +143,20 @@ function render(file, note, dir) {
 			'mermaid-format': 'svg', 'embed-resources': true, 'shift-heading-level-by': 1,
 		} },
 	};
-	writeFileSync(join(dir, 'article.qmd'), `---\n${stringify(config)}---\n${seedDiagrams(note.body)}`);
+	const header = `---\n${stringify(config)}---\n`;
+	const input = note.notebook ? 'article.ipynb' : 'article.qmd';
+	if (note.notebook) {
+		// Keep the original cells, attachments and saved outputs in Quarto's native input.
+		note.notebook.cells.unshift({ cell_type: 'raw', metadata: {}, source: header });
+		note.notebook.cells.forEach(prepareCell);
+		writeFileSync(join(dir, input), JSON.stringify(note.notebook));
+	} else {
+		writeFileSync(join(dir, input), header + seedDiagrams(note.body));
+	}
 	const env = { ...process.env };
 	if (!env.QUARTO_CHROMIUM && existsSync('/usr/bin/chromium')) env.QUARTO_CHROMIUM = '/usr/bin/chromium';
-	execFileSync('quarto', ['render', 'article.qmd', '--to', 'html', '--no-execute-daemon',
+	const execution = note.notebook ? '--no-execute' : '--no-execute-daemon';
+	execFileSync('quarto', ['render', input, '--to', 'html', execution,
 		'--execute-dir', cwd, '--fail-if-warnings'], { cwd: dir, env, stdio: 'inherit' });
 
 	const document = readFileSync(join(dir, 'article.html'), 'utf8');
@@ -110,10 +179,10 @@ function main() {
 		},
 	});
 	if (values.help) return console.log(usage);
-	if (positionals.length !== 1 || !positionals[0].endsWith('.qmd')) throw new Error(usage);
+	if (positionals.length !== 1 || !['.qmd', '.ipynb'].includes(extname(positionals[0]))) throw new Error(usage);
 	const file = resolve(positionals[0]);
 	const note = readNote(file);
-	const id = values.slug ?? slug(basename(file, '.qmd'));
+	const id = values.slug ?? slug(basename(file, extname(file)));
 	if (!id || id !== slug(id) || id.startsWith('_')) throw new Error('请用 --slug 指定有效的文章地址，例如 learning。');
 	mkdirSync(posts, { recursive: true });
 	const target = join(posts, id + '.json');
