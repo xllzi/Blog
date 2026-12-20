@@ -170,6 +170,8 @@ function render(file, note, dir) {
 	writeFileSync(join(dir, 'body.html'), '$body$\n');
 	copyFileSync(join(import.meta.dirname, 'callouts.lua'), join(dir, 'callouts.lua'));
 	const config = {
+		// Quarto applies these defaults to cell code only. callouts.lua handles hidden sources.
+		...(note.notebook ? { 'code-fold': 'show', 'code-summary': '查看代码' } : {}),
 		...note.meta,
 		from: note.notebook
 			? 'markdown-blank_before_header-blank_before_blockquote+lists_without_preceding_blankline+tex_math_single_backslash'

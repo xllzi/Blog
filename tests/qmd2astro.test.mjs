@@ -89,8 +89,8 @@ test('Quarto imports saved notebook outputs and never reruns cells', t => {
 	const build = run('node_modules/.bin/astro', 'build');
 	assert.equal(build.status, 0, build.stderr);
 	const page = readFileSync(join(root, 'dist/posts/training/index.html'), 'utf8');
-	assert.match(page, /raise RuntimeError[\s\S]*<details><summary>查看输出<\/summary>[\s\S]*saved loss = 0\.25[\s\S]*data:image\/png[\s\S]*<\/details>/);
-	assert.equal(page.match(/<details>/g)?.length, 1);
+	assert.match(page, /<details\b[^>]*\bopen\b[^>]*>[\s\S]*raise RuntimeError[\s\S]*<\/details>\s*<details><summary>查看输出<\/summary>[\s\S]*saved loss = 0\.25[\s\S]*data:image\/png[\s\S]*<\/details>/);
+	assert.equal(page.match(/<details\b/g)?.length, 2);
 	assert.match(page, /<mjx-container/);
 });
 
@@ -197,6 +197,13 @@ test('native and Quarto Mermaid fences become static SVG, leaving examples and c
 	assert.equal(page.match(/<svg id="mermaid-figure-\d+"/g)?.length, 2);
 });
 
+// Mark initially open disclosures with [+ to check both state and nesting.
+function foldStructure(html) {
+	return html.replace(/<details\b[^>]*>/g, tag => /\bopen\b/.test(tag) ? '[+' : '[')
+		.replaceAll('</details>', ']')
+		.replace(/<[^>]+>/g, '').replace(/\s/g, '');
+}
+
 test('JupyterLab folds nest, stop at peer headings and keep code and output independent', t => {
 	if (spawnSync('quarto', ['--version']).error?.code === 'ENOENT') return t.skip('需要 Quarto CLI');
 	const { source, posts, convert } = fixture(t, 'folds.ipynb');
@@ -219,7 +226,7 @@ test('JupyterLab folds nest, stop at peer headings and keep code and output inde
 			code('score()', { collapsed: true }, 'score'),
 			markdown('## 下一节'),
 			code('quiet()', { collapsed: true }),
-			code('ordinary()', { collapsed: true, jupyter: { outputs_hidden: false } }, 'normal'),
+			code('ordinary()', { collapsed: true, jupyter: { source_hidden: false, outputs_hidden: false } }, 'normal'),
 			markdown('::: {.callout-note collapse="true" icon="false"}\n## 旧写法'),
 			code('other()', {}, 'result'),
 			markdown(':::'),
@@ -232,13 +239,30 @@ test('JupyterLab folds nest, stop at peer headings and keep code and output inde
 	assert.equal(result.status, 0, result.stderr);
 	assert.equal(readFileSync(source, 'utf8'), original);
 	const { html } = JSON.parse(readFileSync(join(posts, 'folds.json'), 'utf8'));
-	assert.doesNotMatch(html, /qmd2astro-fold|qmd2astro-section|<details open/);
+	assert.doesNotMatch(html, /qmd2astro-fold|qmd2astro-section/);
 	assert.match(html, /<summary>\s*<h3[^>]*><strong>训练<\/strong><\/h3>/);
-	// Keep just the visible text and disclosure boundaries to check the entire nesting.
-	const structure = html.replace(/<details\b[^>]*>/g, '[').replaceAll('</details>', ']')
-		.replace(/<[^>]+>/g, '').replace(/\s/g, '');
-	assert.equal(structure, '[训练说明[查看代码train()]visible[记录[查看代码log()][查看输出loss]]评价score()[查看输出score]]' +
-		'下一节quiet()ordinary()normal[旧写法other()result][结尾最后一段]');
+	assert.equal(foldStructure(html), '[训练说明[查看代码train()]visible[记录[查看代码log()][查看输出loss]]评价[+查看代码score()][查看输出score]]' +
+		'下一节[+查看代码quiet()][+查看代码ordinary()]normal[旧写法[+查看代码other()]result][结尾最后一段]');
+});
+
+test('notebook code folds once by default and respects explicit Quarto options', t => {
+	if (spawnSync('quarto', ['--version']).error?.code === 'ENOENT') return t.skip('需要 Quarto CLI');
+	const { source, posts, convert } = fixture(t, 'options.ipynb');
+	const code = source => ({ cell_type: 'code', source, metadata: {}, execution_count: null, outputs: [] });
+	writeFileSync(source, JSON.stringify({
+		nbformat: 4, nbformat_minor: 4, metadata: {},
+		cells: [
+			code('plain()'),
+			code('#| code-fold: show\n#| code-summary: 自定义\nshown()'),
+			code('#| code-fold: true\nhidden()'),
+			code('#| code-fold: false\ndisabled()'),
+			{ cell_type: 'markdown', source: '```python\nexample()\n```', metadata: {} },
+		],
+	}));
+	const result = convert();
+	assert.equal(result.status, 0, result.stderr);
+	const { html } = JSON.parse(readFileSync(join(posts, 'options.json'), 'utf8'));
+	assert.equal(foldStructure(html), '[+查看代码plain()][+自定义shown()][查看代码hidden()]disabled()example()');
 });
 
 test('notebooks accept a leading heading or YAML in a Markdown cell', t => {
@@ -286,6 +310,10 @@ $$
 已完成
 :::
 
+\`\`\`{.python .cell-code}
+sample()
+\`\`\`
+
 ![圆](circle.svg)
 `;
 	writeFileSync(source, draft);
@@ -297,6 +325,8 @@ $$
 	assert.match(html, /<math display="block"/);
 	assert.match(html, /<h2[^>]*>结果/);
 	assert.match(html, /<details><summary>\s*记录/);
+	assert.match(html, /<pre class="python cell-code"><code>sample\(\)/);
+	assert.doesNotMatch(html, /code-fold/);
 	assert.match(html, /src="data:image\/svg\+xml/);
 	assert.doesNotMatch(html, /<html|<body|<script|<h1/);
 	assert.equal(readFileSync(source, 'utf8'), draft);

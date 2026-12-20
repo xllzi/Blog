@@ -65,15 +65,20 @@ flowchart LR
 - `--date 2026-12-16` 和 `--category 深度学习` 优先于笔记中的 `date` 和 `category`。两处都省略时沿用已导入的值，首次导入使用本地当天和“笔记”。
 - 文件名决定地址。例如 `learning.ipynb` 生成 `src/content/posts/learning.json`，对应 `/posts/learning/`。用 `--slug neural-network` 可以另选地址。相同地址会更新已有的导入结果，保留原有 Markdown 文章。
 
-想让博客默认收起训练日志，可以在 JupyterLab 中点击输出左侧的折叠条，保存 `.ipynb` 后再导入。读者可以点击“查看输出”展开同一次运行的所有输出。代码也能单独折叠。折叠只改变初始显示状态，内容仍会发布到网页。
+在 JupyterLab 中点击代码或输出左侧的折叠条，保存 `.ipynb` 后重新导入。代码和输出的折叠状态相互独立，无需添加 Quarto 指令。
+
+- 每个代码单元格默认展开，读者可以点击“查看代码”收起或展开。在 JupyterLab 中收起的代码（`jupyter.source_hidden: true`）在博客中也默认收起。Markdown 单元格里的普通代码块保持原样。
+- 输出默认直接显示。想让博客默认收起训练日志，只需在 JupyterLab 中折叠输出。读者可以点击“查看输出”展开同一次运行的所有输出。
+
+折叠只改变初始显示状态，内容仍会发布到网页。已有文章需要重新导入才能获得新的代码折叠控件。
 
 要连同说明和多个单元格一起收起，在 Markdown 单元格中写一个标题（如 `### 查看训练记录`），用标题旁的箭头折叠并保存。博客中的折叠范围延续到下一个同级或更高级标题之前，支持嵌套。
 
-在 JupyterLab 中展开的普通代码默认直接显示。如果希望读者能折叠一段初始展开的代码，仍可在代码首行写 Quarto 的 `#| code-fold: show`。
-
 ### 旧笔记与构建
 
-已有 `.ipynb` 中的 `{mermaid}`、`#| code-fold` 和 Quarto 折叠块仍可使用。首个 Raw 或 Markdown 单元格中的 YAML 头优先于 Notebook 的 `metadata`。已有 `title` 时，正文保留开头的标题行。
+已有 `.ipynb` 中的 `#| code-fold` 和 `#| code-summary` 仍可使用，不会重复生成控件。默认行为等同于 `#| code-fold: show`。显式指定 `true` 会默认收起，`false` 会取消代码折叠控件。若 JupyterLab 已将代码标记为隐藏，则优先收起。
+
+原有的 `{mermaid}` 和 Quarto 折叠块仍可使用。首个 Raw 或 Markdown 单元格中的 YAML 头优先于 Notebook 的 `metadata`。已有 `title` 时，正文保留开头的标题行。
 
 仍可运行 `./scripts/qmd2astro learning.qmd` 导入 Quarto 文档。`.qmd` 须在 YAML 头中填写 `title`，并按文档配置执行代码，需要相应的计算环境。
 
