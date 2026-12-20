@@ -2,6 +2,17 @@ local function html(text)
   return pandoc.RawBlock("html", text)
 end
 
+-- Quarto otherwise rewrites /path and //host as relative URLs. Keep them
+-- distinct from notebook paths until Node can apply the blog's slug rules.
+function Link(el)
+  if not quarto.doc.input_file:match("%.ipynb$") then return nil end
+  local path = el.target:match("^[^?#]*")
+  if path:match("^/") or (path:match("%.ipynb$") and not path:match("^%a[%w+.-]*:")) then
+    el.target = "qmd2astro:" .. el.target
+    return el
+  end
+end
+
 -- Replace Bootstrap collapses with native disclosure widgets.
 function Callout(el)
   if el.collapse == nil then return nil end

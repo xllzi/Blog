@@ -27,7 +27,7 @@ function collapsedHeading(cell) {
 function prepareCell(cell) {
 	let body = cell.source;
 	if (cell.cell_type === 'markdown') {
-		body = seedDiagrams(body);
+		body = prepareDiagrams(body, true);
 		if (collapsedHeading(cell)) body = `::::: {.qmd2astro-section}\n\n${body}\n\n:::::`;
 	} else if (cell.cell_type === 'code') {
 		const { jupyter, collapsed } = cell.metadata ?? {};
@@ -98,16 +98,54 @@ function metadata(meta, flags, previous) {
 	return { title, date, category };
 }
 
-// Seed Mermaid's randomized paths, leaving any explicit diagram config intact.
-function seedDiagrams(body) {
-	const blocks = /^(`{3,}|~{3,})(.*)\r?\n[\s\S]*?^\1[ \t]*\r?$/gm;
-	return body.replace(blocks, (block, fence, info) => {
-		if (info.trim() !== '{mermaid}') return block;
-		const header = block.match(/^.*\r?\n(?:[ \t]*%%\|.*\r?\n)*/)[0];
-		const rest = block.slice(header.length);
-		if (/^\s*(---|%%\{)/.test(rest)) return block;
-		return header + '%%{init: {"handDrawnSeed": 1}}%%\n' + rest;
+function postId(file) {
+	return slug(basename(file, extname(file)));
+}
+
+// The Lua filter marks actual Markdown links before Quarto resolves paths.
+// Replace only the path, leaving the encoded query and fragment intact.
+function notebookLinks(html) {
+	return html.replace(/(?<= href=")qmd2astro:([^"?#]*)/g, (_, path) => {
+		if (path.startsWith('/')) return path;
+		let filename;
+		try {
+			filename = decodeURIComponent(basename(path).replaceAll('&amp;', '&'));
+		} catch {
+			return path;
+		}
+		const id = postId(filename);
+		return id && !id.startsWith('_') ? `/posts/${id}/` : path;
 	});
+}
+
+// Walk whole fences so a Markdown example inside a longer fence stays literal.
+function prepareDiagrams(body, notebook = false) {
+	const lines = body.split('\n');
+	for (let i = 0; i < lines.length; i++) {
+		const start = /^ {0,3}(`{3,}|~{3,})(.*)/.exec(lines[i]);
+		if (!start) continue;
+		const [, fence, info] = start;
+		if (fence[0] === '`' && info.includes('`')) continue;
+		const open = i;
+		while (++i < lines.length) {
+			const end = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(lines[i]);
+			if (end?.[1].startsWith(fence)) break;
+		}
+		if (i === lines.length) break;
+		if (notebook && info.trim() === 'mermaid') {
+			const ticks = '`'.repeat(fence.length);
+			lines[open] = ticks + '{mermaid}';
+			lines[i] = ticks;
+		} else if (info.trim() !== '{mermaid}') continue;
+
+		// Seed randomized paths after Quarto options, respecting explicit config.
+		let first = open + 1;
+		while (first < i && /^\s*%%\|/.test(lines[first])) first++;
+		if (!/^\s*(---|%%\{)/.test(lines.slice(first, i).join('\n'))) {
+			lines[first] = '%%{init: {"handDrawnSeed": 1}}%%\n' + lines[first];
+		}
+	}
+	return lines.join('\n');
 }
 
 // Quarto supplies a fixed canvas size even for tall diagrams. Use the SVG's
@@ -133,7 +171,9 @@ function render(file, note, dir) {
 	copyFileSync(join(import.meta.dirname, 'callouts.lua'), join(dir, 'callouts.lua'));
 	const config = {
 		...note.meta,
-		from: 'markdown-blank_before_header',
+		from: note.notebook
+			? 'markdown-blank_before_header-blank_before_blockquote+lists_without_preceding_blankline+tex_math_single_backslash'
+			: 'markdown-blank_before_header',
 		'output-file': 'article.html',
 		'resource-path': ['.', cwd],
 		filters: ['callouts.lua'],
@@ -151,7 +191,7 @@ function render(file, note, dir) {
 		note.notebook.cells.forEach(prepareCell);
 		writeFileSync(join(dir, input), JSON.stringify(note.notebook));
 	} else {
-		writeFileSync(join(dir, input), header + seedDiagrams(note.body));
+		writeFileSync(join(dir, input), header + prepareDiagrams(note.body));
 	}
 	const env = { ...process.env };
 	if (!env.QUARTO_CHROMIUM && existsSync('/usr/bin/chromium')) env.QUARTO_CHROMIUM = '/usr/bin/chromium';
@@ -160,11 +200,12 @@ function render(file, note, dir) {
 		'--execute-dir', cwd, '--fail-if-warnings'], { cwd: dir, env, stdio: 'inherit' });
 
 	const document = readFileSync(join(dir, 'article.html'), 'utf8');
-	const html = document.match(/<body\b[^>]*>([\s\S]*)<\/body>/i)?.[1].trim();
+	let html = document.match(/<body\b[^>]*>([\s\S]*)<\/body>/i)?.[1].trim();
 	if (!html) throw new Error('Quarto 没有生成正文。');
 	if (/<script\b|<(?:img|source|video|audio)\b[^>]*\bsrc="(?!data:)/i.test(html)) {
 		throw new Error('正文包含脚本或未嵌入的媒体，请改用静态图表和本地图片。');
 	}
+	if (note.notebook) html = notebookLinks(html);
 	// Drop random IDs on unnamed Jupyter cells to avoid changes on each export.
 	return normalizeDiagrams(html).replace(/<div id="[a-f0-9]{8}" class="cell" data-execution_count=/g,
 		'<div class="cell" data-execution_count=');
@@ -182,7 +223,7 @@ function main() {
 	if (positionals.length !== 1 || !['.qmd', '.ipynb'].includes(extname(positionals[0]))) throw new Error(usage);
 	const file = resolve(positionals[0]);
 	const note = readNote(file);
-	const id = values.slug ?? slug(basename(file, extname(file)));
+	const id = values.slug ?? postId(file);
 	if (!id || id !== slug(id) || id.startsWith('_')) throw new Error('请用 --slug 指定有效的文章地址，例如 learning。');
 	mkdirSync(posts, { recursive: true });
 	const target = join(posts, id + '.json');

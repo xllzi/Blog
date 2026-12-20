@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
+
+const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
 
 function fixture(t, filename = 'article.qmd') {
 	const root = mkdtempSync(join(tmpdir(), 'blog-test-'));
@@ -54,7 +56,6 @@ test('rejects broken notebooks without overwriting a published post', t => {
 test('Quarto imports saved notebook outputs and never reruns cells', t => {
 	if (spawnSync('quarto', ['--version']).error?.code === 'ENOENT') return t.skip('需要 Quarto CLI');
 	const { source, posts, convert, run, root } = fixture(t, 'training.ipynb');
-	const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
 	const original = JSON.stringify({
 		nbformat: 4, nbformat_minor: 5, metadata: {},
 		cells: [
@@ -91,6 +92,109 @@ test('Quarto imports saved notebook outputs and never reruns cells', t => {
 	assert.match(page, /raise RuntimeError[\s\S]*<details><summary>查看输出<\/summary>[\s\S]*saved loss = 0\.25[\s\S]*data:image\/png[\s\S]*<\/details>/);
 	assert.equal(page.match(/<details>/g)?.length, 1);
 	assert.match(page, /<mjx-container/);
+});
+
+test('native notebook Markdown preserves lists, quotes, tables, math and both kinds of images', t => {
+	if (spawnSync('quarto', ['--version']).error?.code === 'ENOENT') return t.skip('需要 Quarto CLI');
+	const { source, posts, convert, root } = fixture(t, 'native.ipynb');
+	writeFileSync(join(root, 'notes/local.svg'), '<svg xmlns="http://www.w3.org/2000/svg"><circle r="4"/></svg>');
+	const original = JSON.stringify({
+		nbformat: 4, nbformat_minor: 4, metadata: {},
+		cells: [{
+			cell_type: 'markdown', metadata: {}, attachments: { 'dot.png': { 'image/png': png } },
+			source: String.raw`# 原生笔记
+**列表**
+- 第一条
+- 第二条
+
+正文
+> 引用
+
+| a | b |
+|---|---|
+| 1 | 2 |
+
+行内 $x$ 和 \(y\)
+
+$$x^2$$
+
+\[y^2\]
+
+![本地](./local.svg)
+
+![附件](attachment:dot.png)`,
+		}],
+	});
+	writeFileSync(source, original);
+	const result = convert();
+	assert.equal(result.status, 0, result.stderr);
+	assert.equal(readFileSync(source, 'utf8'), original);
+	const { title, html } = JSON.parse(readFileSync(join(posts, 'native.json'), 'utf8'));
+	assert.equal(title, '原生笔记');
+	assert.match(html, /<strong>列表<\/strong>[\s\S]*<ul>\s*<li>第一条/);
+	assert.match(html, /<blockquote>\s*<p>引用/);
+	assert.match(html, /<table\b/);
+	assert.equal(html.match(/<math display="inline"/g)?.length, 2);
+	assert.equal(html.match(/<math display="block"/g)?.length, 2);
+	assert.match(html, /src="data:image\/svg\+xml/);
+	assert.ok(html.includes('data:image/png;base64,' + png));
+});
+
+test('only relative notebook links use the target filename slug and keep their URL suffix', t => {
+	if (spawnSync('quarto', ['--version']).error?.code === 'ENOENT') return t.skip('需要 Quarto CLI');
+	const { source, posts, convert } = fixture(t, 'links.ipynb');
+	const markdown = [
+		'[文章](./example.ipynb) [同目录](Next.ipynb#Part-1)',
+		'[引用][ref] [中文](../深度学习/第一节.ipynb#标题)',
+		'[外部](https://example.org/A.ipynb#B) [站外](//example.org/A.ipynb)',
+		'[绝对](/other/A.ipynb) [本页](#A) [其他](./A.md) [查询](?file=A.ipynb)',
+		'', '[ref]: ../notes/My%20Lesson!.ipynb?a=1&b=2#A%20B "Title"',
+		'', '`[代码](./A.ipynb)`', '', '```text', '[示例](./A.ipynb)', '```',
+	].join('\n');
+	writeFileSync(source, JSON.stringify({
+		nbformat: 4, nbformat_minor: 4, metadata: {},
+		cells: [{ cell_type: 'markdown', metadata: {}, source: markdown }],
+	}));
+	const result = convert('--slug', 'custom');
+	assert.equal(result.status, 0, result.stderr);
+	const { html } = JSON.parse(readFileSync(join(posts, 'custom.json'), 'utf8'));
+	assert.deepEqual([...html.matchAll(/href="([^"]*)"/g)].map(match => match[1]), [
+		'/posts/example/', '/posts/next/#Part-1', '/posts/my-lesson/?a=1&amp;b=2#A%20B', '/posts/第一节/#标题',
+		'https://example.org/A.ipynb#B', '//example.org/A.ipynb', '/other/A.ipynb', '#A', './A.md', '?file=A.ipynb',
+	]);
+	assert.match(html, /title="Title"/);
+	assert.ok(html.includes('[代码](./A.ipynb)') && html.includes('[示例](./A.ipynb)'));
+	assert.doesNotMatch(html, /qmd2astro:/);
+});
+
+test('native and Quarto Mermaid fences become static SVG, leaving examples and code cells alone', t => {
+	if (spawnSync('quarto', ['--version']).error?.code === 'ENOENT') return t.skip('需要 Quarto CLI');
+	if (!process.env.QUARTO_CHROMIUM && !existsSync('/usr/bin/chromium')) return t.skip('需要 Chromium');
+	const { source, posts, convert, run, root } = fixture(t, 'diagrams.ipynb');
+	const original = JSON.stringify({
+		nbformat: 4, nbformat_minor: 4, metadata: {},
+		cells: [
+			{ cell_type: 'markdown', metadata: {}, source: [
+				'# 图示\n', '说明\n', '```mermaid\n', 'flowchart LR\n', ' A --> B\n', '```\n',
+				'\n', '```{mermaid}\n', '%%{init: {"theme":"neutral"}}%%\n', 'flowchart TD\n', ' C --> D\n', '```',
+			] },
+			{ cell_type: 'markdown', metadata: {}, source: '````markdown\n```mermaid\nliteral\n```\n````' },
+			{ cell_type: 'code', metadata: {}, execution_count: null, outputs: [],
+				source: 's = """\n```mermaid\nexample\n```\n"""' },
+		],
+	});
+	writeFileSync(source, original);
+	const result = convert();
+	assert.equal(result.status, 0, result.stderr);
+	assert.equal(readFileSync(source, 'utf8'), original);
+	const { html } = JSON.parse(readFileSync(join(posts, 'diagrams.json'), 'utf8'));
+	assert.equal(html.match(/<svg id="mermaid-figure-\d+"/g)?.length, 2);
+	assert.doesNotMatch(html, /<script\b|Syntax error/i);
+	assert.ok(html.includes('```mermaid\nliteral') && html.includes('```mermaid\nexample'));
+	const build = run('node_modules/.bin/astro', 'build');
+	assert.equal(build.status, 0, build.stderr);
+	const page = readFileSync(join(root, 'dist/posts/diagrams/index.html'), 'utf8');
+	assert.equal(page.match(/<svg id="mermaid-figure-\d+"/g)?.length, 2);
 });
 
 test('JupyterLab folds nest, stop at peer headings and keep code and output independent', t => {
