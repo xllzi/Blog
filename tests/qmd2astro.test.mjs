@@ -348,6 +348,11 @@ sample()
 	assert.match(page(''), /href="\/posts\/article\/"/);
 	assert.match(page('posts/article'), /<details><summary>[\s\S]*更新成功/);
 	const article = page('posts/article');
+	assert.match(article, /<nav[^>]*aria-label="本文目录"/);
+	for (const title of ['公式', '结果']) {
+		assert.ok(article.includes(`href="#${encodeURIComponent(title)}"`));
+	}
+	assert.doesNotMatch(page('posts/example'), /aria-label="本文目录"/);
 	assert.equal(article.match(/<mjx-container\b/g)?.length, 2);
 	assert.match(article, /<mjx-container[^>]*display="true"[^>]*><svg/);
 	assert.match(article, /data-mml-node="mtable"/);

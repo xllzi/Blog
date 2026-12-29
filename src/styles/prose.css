@@ -111,6 +111,10 @@
 	margin-bottom: 0.6rem;
 }
 
+.quarto :is(h2, h3, h4, h5, h6)[id] {
+	scroll-margin-top: 2rem;
+}
+
 .quarto summary > :is(h2, h3, h4, h5, h6) {
 	display: inline;
 }

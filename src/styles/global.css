@@ -45,6 +45,17 @@ main {
 	margin-inline: auto;
 }
 
+/* The masthead and the note use the same outer columns. */
+body:has(.outline) {
+	container: note / inline-size;
+}
+
+@container note (min-width: 84rem) {
+	.frame {
+		width: clamp(80rem, 100% - 2 * var(--edge), 96rem);
+	}
+}
+
 a {
 	color: inherit;
 	text-decoration: none;

@@ -1,0 +1,148 @@
+---
+import type { noteHeadings } from '../lib/note-headings.mjs';
+
+interface Props {
+	headings: ReturnType<typeof noteHeadings>;
+}
+
+const { headings } = Astro.props;
+---
+
+{headings.length > 0 && (
+	<nav class="outline" aria-label="本文目录">
+		<ol>
+			{headings.map(({ id, text, depth }) => (
+				<li class:list={{ section: depth === 0 }} style={{ '--depth': depth }}>
+					<a href={'#' + encodeURIComponent(id)}>{text}</a>
+				</li>
+			))}
+		</ol>
+	</nav>
+)}
+
+<style>
+	.outline {
+		display: none;
+	}
+
+	@container note (min-width: 84rem) {
+		.outline {
+			--top: min(36vh, 17rem + var(--outline-start, 0rem));
+			display: block;
+			grid-area: 2 / 1;
+			align-self: start;
+			position: sticky;
+			top: var(--top);
+			margin-block-start: var(--outline-start, 0);
+			width: 75%;
+			color: var(--muted);
+		}
+	}
+
+	ol {
+		max-height: calc(100dvh - var(--top) - 2rem);
+		overflow: auto;
+		overscroll-behavior: contain;
+		list-style: none;
+		padding: 6px 6px 6px 1rem;
+		margin: -6px -6px -6px -1rem;
+	}
+
+	li {
+		padding-inline-start: calc(var(--depth) * 0.875rem);
+		font-size: 0.8125rem;
+	}
+
+	.section {
+		font-size: 0.875rem;
+	}
+
+	.section:not(:first-child) {
+		margin-top: 0.625rem;
+	}
+
+	a {
+		display: block;
+		position: relative;
+		padding-block: 0.3125rem;
+		text-wrap: balance;
+	}
+
+	a.chapter,
+	a[aria-current] {
+		color: var(--ink);
+		font-weight: 600;
+	}
+
+	a[aria-current]::before {
+		content: '';
+		position: absolute;
+		left: -0.875rem;
+		top: calc(0.75em + 0.3125rem);
+		width: 0.5rem;
+		border-top: 1px solid;
+	}
+</style>
+
+<script>
+	const outline = document.querySelector('.outline');
+	if (outline) {
+		const list = outline.querySelector('ol')!;
+		const links = [...list.querySelectorAll('a')];
+		const headings = links.map(link => document.getElementById(decodeURIComponent(link.hash.slice(1)))!);
+
+		links.forEach((link, index) => {
+			link.addEventListener('click', event => {
+				if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+				// Notebook sections can be nested inside closed disclosure widgets.
+				let fold = headings[index].closest('details');
+				while (fold) {
+					fold.open = true;
+					fold = fold.parentElement?.closest('details') ?? null;
+				}
+			});
+		});
+
+		let current: HTMLAnchorElement | undefined;
+		function update() {
+			if (!list.clientHeight) return;
+			const atEnd = window.scrollY > 0 &&
+				window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 1;
+			const readingLine = Math.min(window.innerHeight * 0.2, 160);
+			const index = Math.max(0, headings.findLastIndex(heading =>
+				heading.getClientRects().length && (atEnd || heading.getBoundingClientRect().top <= readingLine)
+			));
+			const next = links[index];
+			if (next === current) return;
+			current?.removeAttribute('aria-current');
+			list.querySelector('.chapter')?.classList.remove('chapter');
+			const chapter = links.slice(0, index + 1).findLast(link =>
+				link.parentElement?.classList.contains('section')
+			);
+			chapter?.classList.add('chapter');
+			current = next;
+			current.setAttribute('aria-current', 'location');
+
+			revealCurrent();
+		}
+
+		// Scroll only the margin list, never the article.
+		function revealCurrent() {
+			if (!current || !list.clientHeight || list.scrollHeight <= list.clientHeight) return;
+			const item = current.getBoundingClientRect();
+			const box = list.getBoundingClientRect();
+			if (item.top < box.top || item.bottom > box.bottom) {
+				list.scrollTop += item.top - box.top - (box.height - item.height) / 2;
+			}
+		}
+
+		new ResizeObserver(() => {
+			update();
+			revealCurrent();
+		}).observe(list);
+		window.addEventListener('scroll', update);
+		window.addEventListener('resize', update);
+		document.addEventListener('toggle', update, true);
+		update();
+	}
+</script>

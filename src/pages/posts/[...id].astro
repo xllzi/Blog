@@ -1,7 +1,9 @@
 ---
 import { getCollection, render, type CollectionEntry } from 'astro:content';
+import NoteOutline from '../../components/NoteOutline.astro';
 import PostMeta from '../../components/PostMeta.astro';
 import Reading from '../../layouts/Reading.astro';
+import { noteHeadings } from '../../lib/note-headings.mjs';
 import { renderMath } from '../../lib/render-math.mjs';
 
 export async function getStaticPaths() {
@@ -19,9 +21,11 @@ const isQuarto = post.filePath?.endsWith('.json');
 if (isQuarto && !html) throw new Error(`Missing HTML in ${post.filePath}`);
 const Content = isQuarto ? null : (await render(post)).Content;
 const article = isQuarto && html ? await renderMath(html) : null;
+const headings = isQuarto && html ? noteHeadings(html) : [];
 ---
 
 <Reading title={title}>
 	<PostMeta slot="metadata" date={date} category={category} />
+	<NoteOutline slot="outline" headings={headings} />
 	{Content ? <Content /> : <div class="quarto" set:html={article} />}
 </Reading>
