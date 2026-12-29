@@ -7,7 +7,14 @@ import test from 'node:test';
 
 const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
 
-function fixture(t, filename = 'article.qmd') {
+function notebook(...sources) {
+	return JSON.stringify({
+		nbformat: 4, nbformat_minor: 5, metadata: {},
+		cells: sources.map((source, i) => ({ id: 'cell-' + i, cell_type: 'markdown', metadata: {}, source })),
+	});
+}
+
+function fixture(t, filename = 'article.ipynb') {
 	const root = mkdtempSync(join(tmpdir(), 'blog-test-'));
 	t.after(() => rmSync(root, { recursive: true, force: true }));
 	const posts = join(root, 'src/content/posts');
@@ -26,13 +33,13 @@ function fixture(t, filename = 'article.qmd') {
 		cwd: root, encoding: 'utf8',
 		env: { ...process.env, ASTRO_TELEMETRY_DISABLED: '1', XDG_CACHE_HOME: join(root, 'cache') },
 	});
-	const convert = (...args) => run('scripts/qmd2astro', source, ...args);
+	const convert = (...args) => run('scripts/import-notebook', source, ...args);
 	return { root, posts, source, run, convert };
 }
 
-test('rejects invalid metadata and colliding paths before executing code', t => {
+test('rejects invalid metadata and colliding paths before rendering', t => {
 	const { source, posts, convert } = fixture(t);
-	writeFileSync(source, '---\ntitle: Hello\n---\n# Draft');
+	writeFileSync(source, notebook('# Hello\nDraft'));
 	writeFileSync(join(posts, 'occupied.json'), '{}');
 	assert.match(convert('--date', '2026-02-29').stderr, /YYYY-MM-DD/);
 	assert.match(convert('--slug', '../escape').stderr, /有效的文章地址/);
@@ -50,11 +57,12 @@ test('rejects broken notebooks without overwriting a published post', t => {
 	assert.match(convert().stderr, /单元格/);
 	writeFileSync(source, 'invalid JSON');
 	assert.notEqual(convert().status, 0);
+	writeFileSync(source, notebook('# 正文\n\n<script>alert(1)</script>'));
+	assert.match(convert().stderr, /脚本/);
 	assert.equal(readFileSync(file, 'utf8'), previous);
 });
 
-test('Quarto imports saved notebook outputs and never reruns cells', t => {
-	if (spawnSync('quarto', ['--version']).error?.code === 'ENOENT') return t.skip('需要 Quarto CLI');
+test('imports saved notebook outputs and never reruns cells', t => {
 	const { source, posts, convert, run, root } = fixture(t, 'training.ipynb');
 	const original = JSON.stringify({
 		nbformat: 4, nbformat_minor: 5, metadata: {},
@@ -95,7 +103,6 @@ test('Quarto imports saved notebook outputs and never reruns cells', t => {
 });
 
 test('native notebook Markdown preserves lists, quotes, tables, math and both kinds of images', t => {
-	if (spawnSync('quarto', ['--version']).error?.code === 'ENOENT') return t.skip('需要 Quarto CLI');
 	const { source, posts, convert, root } = fixture(t, 'native.ipynb');
 	writeFileSync(join(root, 'notes/local.svg'), '<svg xmlns="http://www.w3.org/2000/svg"><circle r="4"/></svg>');
 	const original = JSON.stringify({
@@ -140,8 +147,21 @@ $$x^2$$
 	assert.ok(html.includes('data:image/png;base64,' + png));
 });
 
+test('pasted attachments with identical names stay local to their Markdown cell', t => {
+	const { source, posts, convert } = fixture(t);
+	const images = [png, 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII='];
+	const cells = images.map(data => ({
+		cell_type: 'markdown', source: '![plot](attachment:plot.png)', metadata: {},
+		attachments: { 'plot.png': { 'image/png': data } },
+	}));
+	writeFileSync(source, JSON.stringify({ nbformat: 4, nbformat_minor: 4, cells, metadata: {} }));
+	const result = convert();
+	assert.equal(result.status, 0, result.stderr);
+	const { html } = JSON.parse(readFileSync(join(posts, 'article.json'), 'utf8'));
+	assert.deepEqual([...html.matchAll(/src="data:image\/png;base64,([^"]+)"/g)].map(m => m[1]), images);
+});
+
 test('only relative notebook links use the target filename slug and keep their URL suffix', t => {
-	if (spawnSync('quarto', ['--version']).error?.code === 'ENOENT') return t.skip('需要 Quarto CLI');
 	const { source, posts, convert } = fixture(t, 'links.ipynb');
 	const markdown = [
 		'[文章](./example.ipynb) [同目录](Next.ipynb#Part-1)',
@@ -164,19 +184,17 @@ test('only relative notebook links use the target filename slug and keep their U
 	]);
 	assert.match(html, /title="Title"/);
 	assert.ok(html.includes('[代码](./A.ipynb)') && html.includes('[示例](./A.ipynb)'));
-	assert.doesNotMatch(html, /qmd2astro:/);
 });
 
-test('native and Quarto Mermaid fences become static SVG, leaving examples and code cells alone', t => {
-	if (spawnSync('quarto', ['--version']).error?.code === 'ENOENT') return t.skip('需要 Quarto CLI');
-	if (!process.env.QUARTO_CHROMIUM && !existsSync('/usr/bin/chromium')) return t.skip('需要 Chromium');
+test('native Mermaid fences become static SVG, leaving examples and code cells alone', t => {
+	if (!process.env.CHROMIUM_PATH && !existsSync('/usr/bin/chromium')) return t.skip('需要 Chromium');
 	const { source, posts, convert, run, root } = fixture(t, 'diagrams.ipynb');
 	const original = JSON.stringify({
 		nbformat: 4, nbformat_minor: 4, metadata: {},
 		cells: [
 			{ cell_type: 'markdown', metadata: {}, source: [
 				'# 图示\n', '说明\n', '```mermaid\n', 'flowchart LR\n', ' A --> B\n', '```\n',
-				'\n', '```{mermaid}\n', '%%{init: {"theme":"neutral"}}%%\n', 'flowchart TD\n', ' C --> D\n', '```',
+				'\n', '```mermaid\n', '%%{init: {"theme":"neutral"}}%%\n', 'flowchart TD\n', ' C --> D\n', '```',
 			] },
 			{ cell_type: 'markdown', metadata: {}, source: '````markdown\n```mermaid\nliteral\n```\n````' },
 			{ cell_type: 'code', metadata: {}, execution_count: null, outputs: [],
@@ -205,7 +223,6 @@ function foldStructure(html) {
 }
 
 test('JupyterLab folds nest, stop at peer headings and keep code and output independent', t => {
-	if (spawnSync('quarto', ['--version']).error?.code === 'ENOENT') return t.skip('需要 Quarto CLI');
 	const { source, posts, convert } = fixture(t, 'folds.ipynb');
 	const markdown = (source, collapsed = false) => ({
 		cell_type: 'markdown', source, metadata: { 'jp-MarkdownHeadingCollapsed': collapsed },
@@ -219,7 +236,7 @@ test('JupyterLab folds nest, stop at peer headings and keep code and output inde
 		cells: [
 			markdown('# 学习笔记'),
 			markdown('## **训练**\n\n说明', true),
-			code('#| code-fold: show\ntrain()', { jupyter: { source_hidden: true } }, 'visible'),
+			code('train()', { jupyter: { source_hidden: true } }, 'visible'),
 			markdown('### 记录', true),
 			code('log()', { jupyter: { source_hidden: true, outputs_hidden: true } }, 'loss'),
 			markdown('### 评价'),
@@ -227,9 +244,6 @@ test('JupyterLab folds nest, stop at peer headings and keep code and output inde
 			markdown('## 下一节'),
 			code('quiet()', { collapsed: true }),
 			code('ordinary()', { collapsed: true, jupyter: { source_hidden: false, outputs_hidden: false } }, 'normal'),
-			markdown('::: {.callout-note collapse="true" icon="false"}\n## 旧写法'),
-			code('other()', {}, 'result'),
-			markdown(':::'),
 			markdown('## 结尾', true),
 			markdown('最后一段'),
 		],
@@ -239,34 +253,37 @@ test('JupyterLab folds nest, stop at peer headings and keep code and output inde
 	assert.equal(result.status, 0, result.stderr);
 	assert.equal(readFileSync(source, 'utf8'), original);
 	const { html } = JSON.parse(readFileSync(join(posts, 'folds.json'), 'utf8'));
-	assert.doesNotMatch(html, /qmd2astro-fold|qmd2astro-section/);
 	assert.match(html, /<summary>\s*<h3[^>]*><strong>训练<\/strong><\/h3>/);
 	assert.equal(foldStructure(html), '[训练说明[查看代码train()]visible[记录[查看代码log()][查看输出loss]]评价[+查看代码score()][查看输出score]]' +
-		'下一节[+查看代码quiet()][+查看代码ordinary()]normal[旧写法[+查看代码other()]result][结尾最后一段]');
+		'下一节[+查看代码quiet()][+查看代码ordinary()]normal[结尾最后一段]');
 });
 
-test('notebook code folds once by default and respects explicit Quarto options', t => {
-	if (spawnSync('quarto', ['--version']).error?.code === 'ENOENT') return t.skip('需要 Quarto CLI');
-	const { source, posts, convert } = fixture(t, 'options.ipynb');
-	const code = source => ({ cell_type: 'code', source, metadata: {}, execution_count: null, outputs: [] });
-	writeFileSync(source, JSON.stringify({
-		nbformat: 4, nbformat_minor: 4, metadata: {},
-		cells: [
-			code('plain()'),
-			code('#| code-fold: show\n#| code-summary: 自定义\nshown()'),
-			code('#| code-fold: true\nhidden()'),
-			code('#| code-fold: false\ndisabled()'),
-			{ cell_type: 'markdown', source: '```python\nexample()\n```', metadata: {} },
-		],
-	}));
+test('duplicate headings have unique targets across Markdown cells', t => {
+	const { source, posts, convert } = fixture(t);
+	writeFileSync(source, notebook('# 标题\n## 训练', '## 训练\n\n正文', '## 训练'));
 	const result = convert();
 	assert.equal(result.status, 0, result.stderr);
-	const { html } = JSON.parse(readFileSync(join(posts, 'options.json'), 'utf8'));
-	assert.equal(foldStructure(html), '[+查看代码plain()][+自定义shown()][查看代码hidden()]disabled()example()');
+	const { html } = JSON.parse(readFileSync(join(posts, 'article.json'), 'utf8'));
+	assert.deepEqual([...html.matchAll(/<h3 id="([^"]+)"/g)].map(m => m[1]), ['训练', '训练-1', '训练-2']);
+	assert.ok(html.startsWith('<h3'));
+});
+
+test('rejects other input formats and leaves unselected notebooks alone', t => {
+	const { source, posts, root, run, convert } = fixture(t);
+	assert.match(run('scripts/import-notebook', 'old.qmd').stderr, /ipynb/);
+	writeFileSync(join(root, 'notes/draft.ipynb'), notebook('# 草稿\n内容'));
+	writeFileSync(source, notebook('# 公开\n[下篇](draft.ipynb)'));
+	const result = convert();
+	assert.equal(result.status, 0, result.stderr);
+	const article = JSON.parse(readFileSync(join(posts, 'article.json'), 'utf8'));
+	assert.equal(article.kind, 'notebook');
+	assert.equal(article.category, '笔记');
+	assert.match(article.date, /^\d{4}-\d{2}-\d{2}$/);
+	assert.match(article.html, /href="\/posts\/draft\/"/);
+	assert.equal(existsSync(join(posts, 'draft.json')), false);
 });
 
 test('notebooks accept a leading heading or YAML in a Markdown cell', t => {
-	if (spawnSync('quarto', ['--version']).error?.code === 'ENOENT') return t.skip('需要 Quarto CLI');
 	const { source, posts, convert } = fixture(t, 'sample.ipynb');
 	const publish = markdown => {
 		writeFileSync(source, JSON.stringify({
@@ -288,56 +305,39 @@ test('notebooks accept a leading heading or YAML in a Markdown cell', t => {
 	assert.equal(publish('仅正文').title, 'sample');
 });
 
-test('Quarto embeds local media, preserves folds and builds alongside Markdown', t => {
-	if (spawnSync('quarto', ['--version']).error?.code === 'ENOENT') return t.skip('需要 Quarto CLI');
+test('updates legacy imports atomically and builds with Markdown and existing notes', t => {
 	const { source, posts, root, run, convert } = fixture(t);
 	const file = join(posts, 'article.json');
-	const draft = `---
-title: "学习笔记"
----
-# 公式
+	const legacy = { title: '旧文章', date: '2024-02-29', category: '数学', generator: 'qmd2astro', html: '<h2 id="old">旧章</h2>' };
+	writeFileSync(file, JSON.stringify(legacy));
+	writeFileSync(join(posts, 'legacy.json'), JSON.stringify(legacy));
+	const draft = notebook('# 学习笔记', String.raw`# 公式
 
 行内公式 $x < y$。
 
 $$
-\\begin{bmatrix}a & b \\\\ c & d\\end{bmatrix}
+\begin{bmatrix}a & b \\ c & d\end{bmatrix}
 $$
+
 # 结果
 
-::: {.callout-note collapse="true"}
-## 记录
+更新成功
 
-已完成
-:::
-
-\`\`\`{.python .cell-code}
-sample()
-\`\`\`
-
-![圆](circle.svg)
-`;
+![圆](circle.svg)`);
 	writeFileSync(source, draft);
-	writeFileSync(join(root, 'notes/article.html'), 'original');
 	writeFileSync(join(root, 'notes/circle.svg'), '<svg xmlns="http://www.w3.org/2000/svg"><circle r="4"/></svg>');
-	const first = convert('--date', '2024-02-29', '--category', '数学');
+	const first = convert();
 	assert.equal(first.status, 0, first.stderr);
-	const { html } = JSON.parse(readFileSync(file, 'utf8'));
-	assert.match(html, /<math display="block"/);
-	assert.match(html, /<h2[^>]*>结果/);
-	assert.match(html, /<details><summary>\s*记录/);
-	assert.match(html, /<pre class="python cell-code"><code>sample\(\)/);
-	assert.doesNotMatch(html, /code-fold/);
+	assert.equal(readFileSync(source, 'utf8'), draft);
+	const snapshot = readFileSync(file, 'utf8');
+	const { html, date, category, generator } = JSON.parse(snapshot);
+	assert.equal(date, legacy.date);
+	assert.equal(category, legacy.category);
+	assert.equal(generator, 'import-notebook');
 	assert.match(html, /src="data:image\/svg\+xml/);
 	assert.doesNotMatch(html, /<html|<body|<script|<h1/);
-	assert.equal(readFileSync(source, 'utf8'), draft);
-	assert.equal(readFileSync(join(root, 'notes/article.html'), 'utf8'), 'original');
-
-	writeFileSync(source, draft.replace('已完成', '更新成功'));
-	const again = convert();
-	assert.equal(again.status, 0, again.stderr);
-	const snapshot = readFileSync(file, 'utf8');
-	assert.equal(JSON.parse(snapshot).date, '2024-02-29');
-	assert.equal(JSON.parse(snapshot).category, '数学');
+	assert.equal(convert().status, 0);
+	assert.equal(readFileSync(file, 'utf8'), snapshot);
 	writeFileSync(source, draft.replace('circle.svg', 'missing.svg'));
 	assert.notEqual(convert().status, 0);
 	assert.equal(readFileSync(file, 'utf8'), snapshot);
@@ -346,7 +346,10 @@ sample()
 	assert.equal(build.status, 0, build.stderr);
 	const page = path => readFileSync(join(root, 'dist', path, 'index.html'), 'utf8');
 	assert.match(page(''), /href="\/posts\/article\/"/);
-	assert.match(page('posts/article'), /<details><summary>[\s\S]*更新成功/);
+	assert.match(page('posts/article'), /更新成功/);
+	assert.match(page('posts/legacy'), /href="#old"/);
+	assert.match(page('posts/legacy'), /data-variant="notebook"/);
+	assert.match(page('posts/example'), /data-variant="article"/);
 	const article = page('posts/article');
 	assert.match(article, /<nav[^>]*aria-label="本文目录"/);
 	for (const title of ['公式', '结果']) {

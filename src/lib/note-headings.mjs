@@ -8,7 +8,7 @@ function label(node) {
 	return node.childNodes?.map(label).join('') ?? '';
 }
 
-/** Read Quarto's original anchors before MathJax adds its SVG output.
+/** Read the original heading anchors before MathJax adds its SVG output.
  * @param {string} html
  */
 export function noteHeadings(html) {

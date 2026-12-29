@@ -1,0 +1,77 @@
+#!/usr/bin/env node
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, extname, join, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
+import { slug } from 'github-slugger';
+import { readNotebook } from './notebook.mjs';
+
+const posts = resolve(import.meta.dirname, '../src/content/posts');
+const usage = `用法：import-notebook <笔记.ipynb> [--category 分类] [--date YYYY-MM-DD] [--slug 地址]
+仅导入指定笔记的已保存内容，不执行代码。请只导入可信的笔记。
+首次导入缺省分类为“笔记”，日期为本地当天。再次导入沿用已有分类和日期。`;
+
+function required(value, field) {
+	if (typeof value !== 'string' || !value.trim()) throw new Error(`${field} 必须是非空字符串。`);
+	return value.trim();
+}
+
+function metadata(meta, flags, previous) {
+	const title = required(meta?.title, 'title');
+	const category = required(flags.category ?? meta.category ?? previous?.category ?? '笔记', 'category');
+	const now = new Date();
+	const today = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+	const date = flags.date ?? meta.date ?? previous?.date ?? today;
+	const parsed = new Date(date);
+	if (typeof date !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(date) ||
+		isNaN(parsed) || parsed.toISOString().slice(0, 10) !== date) {
+		throw new Error('请通过 date 或 --date 提供有效的 YYYY-MM-DD 日期。');
+	}
+	return { title, date, category };
+}
+
+async function main() {
+	const { values, positionals } = parseArgs({
+		allowPositionals: true,
+		options: {
+			help: { type: 'boolean', short: 'h' }, slug: { type: 'string' },
+			category: { type: 'string' }, date: { type: 'string' },
+		},
+	});
+	if (values.help) return console.log(usage);
+	if (positionals.length !== 1 || extname(positionals[0]) !== '.ipynb') throw new Error(usage);
+	const file = resolve(positionals[0]);
+	const note = readNotebook(file);
+	const id = values.slug ?? slug(basename(file, '.ipynb'));
+	if (!id || id !== slug(id) || id.startsWith('_')) throw new Error('请用 --slug 指定有效的文章地址，例如 learning。');
+	mkdirSync(posts, { recursive: true });
+	const target = join(posts, id + '.json');
+	for (const name of readdirSync(posts)) {
+		if ((name.endsWith('.md') && slug(basename(name, '.md')) === id) ||
+			(slug(name) === id && existsSync(join(posts, name, 'index.md')))) {
+			throw new Error(`/posts/${id}/ 已有 Markdown 文章，请换一个 --slug。`);
+		}
+	}
+	const previous = existsSync(target) ? JSON.parse(readFileSync(target, 'utf8')) : undefined;
+	if (previous !== undefined && !['import-notebook', 'qmd2astro'].includes(previous?.generator)) {
+		throw new Error(`拒绝覆盖 ${target}，请换一个 --slug。`);
+	}
+	const data = metadata(note.meta, values, previous);
+	const html = await note.render();
+	const article = { ...data, kind: 'notebook', generator: 'import-notebook', html };
+	// Keep the previous post intact if conversion or writing fails.
+	const pending = join(posts, `.${id}-${process.pid}.tmp`);
+	try {
+		writeFileSync(pending, JSON.stringify(article, null, 2) + '\n');
+		renameSync(pending, target);
+	} finally {
+		rmSync(pending, { force: true });
+	}
+	console.log(`已导入 ${data.title}（${data.date} · ${data.category}）\n${target}\n/posts/${id}/`);
+}
+
+try {
+	await main();
+} catch (error) {
+	console.error('import-notebook:', error.message);
+	process.exitCode = 1;
+}

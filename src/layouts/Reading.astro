@@ -4,15 +4,16 @@ import '../styles/prose.css';
 
 interface Props {
 	title: string;
+	variant?: 'article' | 'notebook';
 }
 
-const { title } = Astro.props;
+const { title, variant = 'article' } = Astro.props;
 ---
 
 <Site title={title}>
 	<div class="frame">
 		<a class="back" href="/">返回目录</a>
-		<article>
+		<article data-variant={variant}>
 			<header>
 				<h1>{title}</h1>
 				<slot name="metadata" />
@@ -43,7 +44,7 @@ const { title } = Astro.props;
 		margin-inline: auto;
 	}
 
-	article:has(:global(.quarto)) {
+	article[data-variant="notebook"] {
 		--measure: 56rem;
 		max-width: var(--measure);
 	}
@@ -67,7 +68,7 @@ const { title } = Astro.props;
 	}
 
 	@container note (min-width: 84rem) {
-		article:has(:global(.quarto)) {
+		article[data-variant="notebook"] {
 			display: grid;
 			grid-template-columns: 1fr var(--measure) 1fr;
 			max-width: none;
@@ -84,13 +85,13 @@ const { title } = Astro.props;
 
 		/* Align the outline with the first paragraph below an opening title.
 		   MathJax may prepend an invisible SVG glyph cache. */
-		article:has(:global(.quarto > h2:nth-child(1 of :not(svg)))) {
+		article:has(:global(.notebook > h2:nth-child(1 of :not(svg)))) {
 			--opening-line: 2rem;
 			--opening-gap: 1rem;
 			--outline-start: calc(var(--opening-line) + var(--opening-gap));
 		}
 
-		.prose :global(.quarto > h2:nth-child(1 of :not(svg))) {
+		.prose :global(.notebook > h2:nth-child(1 of :not(svg))) {
 			margin-block: 0 var(--opening-gap);
 			line-height: var(--opening-line);
 		}

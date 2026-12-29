@@ -26,24 +26,23 @@ category: 随笔
 
 在 JupyterLab 里写作、运行并保存 `.ipynb`，然后在博客根目录导入。脚本只读取已保存的单元格和输出，不修改源笔记，也不重新执行代码。清空或尚未保存的输出不会出现在博客中。
 
-首次使用先运行 `npm ci`，并在本机安装 Quarto CLI。脚本在内部调用 Quarto 渲染。Mermaid 图还需要 Chromium，必要时用 `QUARTO_CHROMIUM` 指定可执行文件路径。
+首次使用先运行 `npm ci`。导入器直接使用随依赖安装的 Pandoc WASM。只有笔记含 Mermaid 图表时才需要 Chromium，默认使用 `/usr/bin/chromium`，可用环境变量 `CHROMIUM_PATH` 指定其他路径。
 
 ```sh
-./scripts/qmd2astro ~/ai/dl/work/s1/neuro-network-construct.ipynb --category 深度学习
-./scripts/qmd2astro ~/ai/dl/work/s1/neuro-network-learning.ipynb --category 深度学习
+./scripts/import-notebook ~/ai/dl/work/s1/nn-learning.ipynb --category 深度学习
 npm run build
 ```
 
-也可以在笔记目录执行 `~/Projects/Blog/scripts/qmd2astro learning.ipynb`。命令只更新博客里的文章文件，不提交 Git 或部署网站。
+也可以在笔记目录执行 `~/Projects/Blog/scripts/import-notebook learning.ipynb`，或在仓库根目录执行 `npm run import-notebook -- /path/to/learning.ipynb`。每天只需编辑原始笔记，保存后重新导入。命令只更新指定笔记对应的文章，不扫描目录、不提交 Git 或部署网站。
 
 ### Markdown 单元格
 
-下面的示例可以直接写在 JupyterLab 中，无需 YAML 头或 Quarto 指令。
+下面的示例可以直接写在 JupyterLab 中，无需额外的配置或标记。
 
 ````markdown
 # 一个神经网络是如何学习的？
 
-先看[神经网络的构成](./neuro-network-construct.ipynb#神经网络的构成)。
+先看[神经网络的构成](./nn-construct.ipynb#神经网络的构成)。
 
 ```mermaid
 flowchart LR
@@ -65,28 +64,24 @@ flowchart LR
 - `--date 2026-12-16` 和 `--category 深度学习` 优先于笔记中的 `date` 和 `category`。两处都省略时沿用已导入的值，首次导入使用本地当天和“笔记”。
 - 文件名决定地址。例如 `learning.ipynb` 生成 `src/content/posts/learning.json`，对应 `/posts/learning/`。用 `--slug neural-network` 可以另选地址。相同地址会更新已有的导入结果，保留原有 Markdown 文章。
 
-在 JupyterLab 中点击代码或输出左侧的折叠条，保存 `.ipynb` 后重新导入。代码和输出的折叠状态相互独立，无需添加 Quarto 指令。
+在 JupyterLab 中点击代码或输出左侧的折叠条，保存 `.ipynb` 后重新导入。代码和输出的折叠状态相互独立。
 
 - 每个代码单元格默认展开，读者可以点击“查看代码”收起或展开。在 JupyterLab 中收起的代码（`jupyter.source_hidden: true`）在博客中也默认收起。Markdown 单元格里的普通代码块保持原样。
 - 输出默认直接显示。想让博客默认收起训练日志，只需在 JupyterLab 中折叠输出。读者可以点击“查看输出”展开同一次运行的所有输出。
 
-折叠只改变初始显示状态，内容仍会发布到网页。已有文章需要重新导入才能获得新的代码折叠控件。
+折叠只改变初始显示状态，内容仍会发布到网页。
 
 要连同说明和多个单元格一起收起，在 Markdown 单元格中写一个标题（如 `### 查看训练记录`），用标题旁的箭头折叠并保存。博客中的折叠范围延续到下一个同级或更高级标题之前，支持嵌套。
 
-### 旧笔记与构建
+### 兼容性与构建
 
-已有 `.ipynb` 中的 `#| code-fold` 和 `#| code-summary` 仍可使用，不会重复生成控件。默认行为等同于 `#| code-fold: show`。显式指定 `true` 会默认收起，`false` 会取消代码折叠控件。若 JupyterLab 已将代码标记为隐藏，则优先收起。
+导入器只接受 `.ipynb`。已导入的 JSON 仍可直接构建，重新导入时自动更新。首个 Raw 或 Markdown 单元格中的 YAML 头优先于 Notebook 的 `metadata`，支持 `title`、`date` 和 `category`。已有 `title` 时，正文保留开头的标题行。旧笔记中的 `#| code-fold` 等注释会按普通代码显示，请直接在 JupyterLab 中设置折叠。
 
-原有的 `{mermaid}` 和 Quarto 折叠块仍可使用。首个 Raw 或 Markdown 单元格中的 YAML 头优先于 Notebook 的 `metadata`。已有 `title` 时，正文保留开头的标题行。
+导入时，Pandoc 把 TeX 源码保存在 MathML 注释中。构建时，Astro 使用 MathJax 4 将这些公式排成内嵌 SVG，同时为屏幕阅读器保留 MathML。读者无需加载 MathJax 或 Mermaid。提交生成的 JSON 后，站点构建无需 Chromium 和源笔记。
 
-仍可运行 `./scripts/qmd2astro learning.qmd` 导入 Quarto 文档。`.qmd` 须在 YAML 头中填写 `title`，并按文档配置执行代码，需要相应的计算环境。
+请只导入可信笔记。Astro 会直接插入导出的 HTML。需要外部脚本的交互输出不受支持，建议改用静态图片。导入失败会保留上一次成功生成的文章。
 
-日常只编辑原始笔记，重新运行导入命令即可。提交生成的 JSON 后，构建站点只需要 Node.js。运行 `npm test` 可以检查导入流程。未安装 Quarto 时跳过实测渲染，没有配置 `QUARTO_CHROMIUM` 且找不到 `/usr/bin/chromium` 时跳过 Mermaid 测试。
-
-导入时，Pandoc 把 TeX 源码保存在 MathML 注释中。构建时，Astro 使用 MathJax 4 将这些公式排成内嵌 SVG，同时为屏幕阅读器保留 MathML。读者无需加载 MathJax 脚本或数学字体。已保留 TeX 注释的文章只需重新构建，无需再次导入。
-
-脚本在临时工程中渲染，使用笔记同目录的 `_environment`，代码以笔记目录为工作目录。它使用博客自己的格式和过滤器，不继承原项目的 `_quarto.yml`。Mermaid 转为 SVG，本地图片嵌入正文。依赖外部脚本的交互组件不在支持范围内。Astro 会直接插入导出的 HTML，请只导入可信内容。
+运行 `npm test` 检查导入与构建。没有配置 `CHROMIUM_PATH` 且找不到 `/usr/bin/chromium` 时跳过 Mermaid 测试。
 
 ## 本地开发
 

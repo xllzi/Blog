@@ -16,16 +16,13 @@ interface Props {
 }
 
 const { post } = Astro.props;
-const { title, date, category, html } = post.data;
-const isQuarto = post.filePath?.endsWith('.json');
-if (isQuarto && !html) throw new Error(`Missing HTML in ${post.filePath}`);
-const Content = isQuarto ? null : (await render(post)).Content;
-const article = isQuarto && html ? await renderMath(html) : null;
-const headings = isQuarto && html ? noteHeadings(html) : [];
+const { title, date, category, kind, html } = post.data;
+const Content = kind === 'article' ? (await render(post)).Content : null;
+const headings = kind === 'notebook' ? noteHeadings(html) : [];
 ---
 
-<Reading title={title}>
+<Reading title={title} variant={kind}>
 	<PostMeta slot="metadata" date={date} category={category} />
 	<NoteOutline slot="outline" headings={headings} />
-	{Content ? <Content /> : <div class="quarto" set:html={article} />}
+	{kind === 'notebook' ? <div class="notebook" set:html={await renderMath(html)} /> : Content && <Content />}
 </Reading>

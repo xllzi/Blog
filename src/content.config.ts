@@ -8,8 +8,15 @@ const posts = defineCollection({
 		title: z.string().trim().min(1),
 		date: z.union([z.iso.date(), z.date().transform((date) => date.toISOString().slice(0, 10))]),
 		category: z.string().trim().min(1),
-		html: z.string().min(1).optional(),
-	}),
+	}).and(z.union([
+		// Older notebooks have an HTML body but no explicit kind.
+		z.object({ kind: z.literal('notebook').default('notebook'), html: z.string().min(1) }),
+		z.object({
+			kind: z.literal('article').default('article'),
+			html: z.never().optional(),
+			generator: z.never().optional(),
+		}),
+	])),
 });
 
 export const collections = { posts };

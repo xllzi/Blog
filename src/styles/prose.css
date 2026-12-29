@@ -104,33 +104,33 @@
 	overflow-x: auto;
 }
 
-.quarto summary {
+.notebook summary {
 	cursor: pointer;
 	font-size: 1rem;
 	font-weight: 500;
 	margin-bottom: 0.6rem;
 }
 
-.quarto :is(h2, h3, h4, h5, h6)[id] {
+.notebook :is(h2, h3, h4, h5, h6)[id] {
 	scroll-margin-top: 2rem;
 }
 
-.quarto summary > :is(h2, h3, h4, h5, h6) {
+.notebook summary > :is(h2, h3, h4, h5, h6) {
 	display: inline;
 }
 
-.prose .quarto math[display="block"] {
+.prose .notebook math[display="block"] {
 	display: block math;
 	padding-block: 0.5rem;
 }
 
-.quarto menclose[notation="box"] {
+.notebook menclose[notation="box"] {
 	border: 1px solid;
 	padding: 0.2em;
 }
 
 /* Keep Pandoc's semantic MathML available to screen readers. */
-.quarto .math-source {
+.notebook .math-source {
 	position: absolute;
 	width: 1px;
 	height: 1px;
@@ -138,38 +138,38 @@
 	clip-path: inset(50%);
 }
 
-.quarto mjx-container[display="true"] {
+.notebook mjx-container[display="true"] {
 	text-align: center;
 	padding-block: 0.5rem;
 	line-height: 0;
 }
 
-.quarto mjx-container > svg {
+.notebook mjx-container > svg {
 	overflow: visible;
 }
 
-.quarto mjx-container[display="true"] > svg {
+.notebook mjx-container[display="true"] > svg {
 	vertical-align: middle !important;
 }
 
-.quarto svg[id^="mermaid-figure-"] {
+.notebook svg[id^="mermaid-figure-"] {
 	display: block;
 	margin: 1.5rem auto;
 }
 
 /* Mermaid embeds its own ID-scoped colors in the SVG. */
-.quarto .flowchart .edgePaths path { stroke: var(--copy) !important; }
-.quarto .flowchart marker path {
+.notebook .flowchart .edgePaths path { stroke: var(--copy) !important; }
+.notebook .flowchart marker path {
 	fill: var(--copy) !important;
 	stroke: var(--copy) !important;
 }
 
-.quarto .flowchart .node :is(rect, path) {
+.notebook .flowchart .node :is(rect, path) {
 	fill: var(--code) !important;
 	stroke: var(--muted) !important;
 }
 
-.quarto .flowchart .nodeLabel p {
+.notebook .flowchart .nodeLabel p {
 	color: var(--ink) !important;
 	margin: 0;
 }
