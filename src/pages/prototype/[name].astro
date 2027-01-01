@@ -1,0 +1,28 @@
+---
+// 本地预览入口 /prototype/cover?variant=A
+export function getStaticPaths() {
+	return import.meta.env.DEV ? [{ params: { name: 'cover' } }] : [];
+}
+---
+<!doctype html>
+<html lang="zh-CN">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="robots" content="noindex" />
+		<title>封面原型 · xllzi</title>
+	</head>
+	<body>
+		<main id="prototype"></main>
+		<script>
+			const root = document.querySelector<HTMLElement>('#prototype')!;
+			root.dataset.variant = new URLSearchParams(location.search).get('variant') || 'A';
+		</script>
+	</body>
+</html>
+
+<style>
+	body { margin: 0; }
+	main { height: 100dvh; }
+	:global(astro-dev-toolbar) { display: none !important; }
+</style>
