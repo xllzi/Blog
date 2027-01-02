@@ -18,7 +18,7 @@ export function clusterNotes(notes) {
 		for (const {n:source} of incoming.get(n.id) ?? []) vote(source.id);
 		let [c] = [...votes.keys()].sort((a,b) => votes.get(b)-votes.get(a) || a.i-b.i);
 		if (!c || c.members.length===capacity) {
-			c = {i:clusters.length+1, members:[], depth:0};
+			c = {i:clusters.length+1, members:[] };
 			clusters.push(c);
 		}
 		c.members.push(n);
@@ -31,10 +31,9 @@ export function clusterNotes(notes) {
 		if (b && a!==b) edges.push({from,ref,a,b});
 	}
 	let nodes=clusters.slice(), serial=clusters.length;
-	const levels=[nodes.length];
 	while (edges.length) {
 		// 合并到独立连通分量。哪些分量展开、展开几层由构图算法决定。
-		const {groups,joins}=partition(nodes,edges);
+		const groups=partition(nodes,edges);
 		const next=[], owner=new Map();
 		for (const group of groups) {
 			// 不为本轮没有伙伴的节点套一层空壳。
@@ -43,17 +42,12 @@ export function clusterNotes(notes) {
 			if (children.length>1) {
 				branch={
 					i:++serial, children, members:children.flatMap(c=>c.members),
-					depth:1+Math.max(...children.map(c=>c.depth)),
-					joins:[], refs:children.map(()=>children.map(()=>[]))
+					refs:children.map(()=>children.map(()=>[]))
 				};
 				for (const child of children) child.parent=branch;
 			}
 			next.push(branch);
 			children.forEach((child,index)=>owner.set(child,{branch,index}));
-		}
-		for (const {a,b,weight,score} of joins) {
-			const {branch,index}=owner.get(a);
-			branch.joins.push({row:index,col:owner.get(b).index,weight,score});
 		}
 		// 一条引用只在两端首次合并时入矩阵。跨簇引用带着原文信息继续向上。
 		const remaining=[];
@@ -65,16 +59,15 @@ export function clusterNotes(notes) {
 		}
 		edges=remaining;
 		nodes=next;
-		levels.push(nodes.length);
 	}
 	const roots=nodes.sort((a,b)=>b.members.length-a.members.length || a.i-b.i);
 	// 虚拟根仅用于导航。独立分量之间没有引用。
 	let top=roots[0];
 	if (roots.length>1) {
-		top={i:0,members:notes,children:roots,refs:roots.map(()=>[]),depth:1+Math.max(...roots.map(c=>c.depth))};
+		top={i:0,members:notes,children:roots,refs:roots.map(()=>[])};
 		for (const node of roots) node.parent=top;
 	}
-	return {places,incoming,clusters,roots,top,levels};
+	return {places,incoming,roots,top};
 }
 
 // 对称化只用于确定归属。同一对簇的多个引用分别累加，大簇按对外连接总数归一化。
@@ -93,13 +86,11 @@ function partition(nodes,edges) {
 	}
 	ordered.sort((u,v)=>v.score-u.score || v.weight-u.weight || u.a.i-v.a.i || u.b.i-v.b.i);
 	const group=new Map(nodes.map(n=>[n,new Set([n])]));
-	const joins=[];
 	for (const pair of ordered) {
 		const {a,b}=pair;
 		const x=group.get(a), y=group.get(b);
 		if (x===y || x.size+y.size>capacity) continue;
-		joins.push(pair);
 		for (const c of y) { x.add(c); group.set(c,x); }
 	}
-	return {groups:new Set(group.values()),joins};
+	return new Set(group.values());
 }

@@ -1,8 +1,7 @@
 ---
-// 一次性原型 /prototype/cover?variant=A|B|C|D，比较小节、时间、引用和簇能否从画面读出。
+// 「平方」交互开发页，不进入正式构建。
 import { getCollection } from 'astro:content';
 import { noteHeadings } from '../../lib/note-headings.mjs';
-import PrototypeSwitcher from '../../components/PrototypeSwitcher.astro';
 import '../../styles/square-prototype.css';
 
 export function getStaticPaths() {
@@ -15,22 +14,15 @@ const notes = posts.sort((a,b) => a.data.date.localeCompare(b.data.date) || a.id
 		const html = data.kind === 'notebook' ? data.html : body ?? '';
 		const headings = noteHeadings(html);
 		const parts = html.split(/(?=<h[2-6]\b)/);
-		const sections = [];
+		let sectionIndex = 0;
 		const links = [];
 		for (const part of parts) {
-			const heading = /^<h[2-6]\b/.test(part) ? headings[sections.length] : undefined;
-			if (heading || !headings.length) {
-				sections.push({
-					anchor: heading?.id ?? '', title: heading?.text ?? data.title, depth: heading?.depth ?? 0,
-					math: part.match(/<math\b/g)?.length ?? 0,
-					code: part.match(/<pre\b[^>]*\bcell-code\b/g)?.length ?? 0,
-				});
-			}
+			const heading = /^<h[2-6]\b/.test(part) ? headings[sectionIndex++] : undefined;
 			for (const m of part.matchAll(/<a\b[^>]*href="\/posts\/([^"#?]+?)\/?(?:#([^"]*))?"[^>]*>(.*?)<\/a>/gs)) {
 				links.push({target: m[1], anchor: m[2] ?? '', label: m[3].replace(/<[^>]*>/g, ''), from: heading?.id ?? ''});
 			}
 		}
-		return { id, title: data.title, date: data.date, sections, links };
+		return { id, title: data.title, sections: headings.map(h => h.id), links };
 	});
 ---
 <!doctype html>
@@ -39,48 +31,16 @@ const notes = posts.sort((a,b) => a.data.date.localeCompare(b.data.date) || a.id
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="robots" content="noindex" />
-		<title>平方 · 封面原型 · xllzi</title>
+		<title>平方 · xllzi</title>
 	</head>
 	<body>
-		<main id="prototype" data-notes={JSON.stringify(notes)}>
-			<header>
-				<h1><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45" aria-hidden="true"><path d="M2 2H22V22H2Z M6 6H18V18H6Z M10 10H14V14H10Z"/></svg>平方</h1>
-				<div class="tools">
-					<button id="rules" aria-expanded="false" aria-controls="guide">读图 <span>＋</span></button>
-					<button id="hide" aria-label="只看作品" title="只看作品 (F)">
-						<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M1 6V1H6 M12 1H17V6 M17 12V17H12 M6 17H1V12"/></svg>
-					</button>
-				</div>
-			</header>
-			<div class="studio">
-				<div id="art" aria-label="平方，选择方格查看笔记">
-					<div id="timeline" hidden>
-						<span>{notes[0]?.date.replaceAll('-','.')}</span>
-						<input type="range" aria-label="按发表顺序回放" min="1" />
-						<span></span>
-					</div>
-				</div>
-				<aside id="inspect" hidden></aside>
-				<aside id="guide" hidden>
-					<h2></h2>
-					<div id="legend"></div>
-					<p id="method"></p>
-					<div class="settings">
-						<label>种子 <input type="number" id="seed" min="1" max="9999" /></label>
-						<button id="shuffle">换一组 ↻</button>
-					</div>
-					<label class="settings">偏移 <input type="range" min="0" max="100" id="jitter"/><output id="offset"></output></label>
-					<small id="source"></small>
-				</aside>
+		<main>
+			<div id="art" role="group" aria-label="平方，选择方格查看笔记" data-notes={JSON.stringify(notes)}>
+				<div id="field"></div>
+				<div id="outliers" hidden></div>
+				<button id="back" hidden>返回</button>
 			</div>
-			<footer>
-				<div class="caption"><h2 id="title"></h2><p id="hint"></p></div>
-				<div class="counts">
-					<div class="summary"><div class="stepper"><button id="minus" aria-label="减少一篇">−</button><strong id="count"></strong><button id="plus" aria-label="增加一篇">＋</button></div><span id="stats"></span></div>
-					<div id="presets"></div>
-				</div>
-			</footer>
-			<PrototypeSwitcher />
+			<aside id="inspect" aria-label="笔记与引用" hidden></aside>
 		</main>
 		<script>
 			import '../../scripts/square-prototype.js';

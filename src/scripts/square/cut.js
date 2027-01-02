@@ -16,20 +16,19 @@ function eligibleCells(axes) {
 }
 
 // 墨量用各圈边长之和估算，忽略统一线宽、抖动和外围。四象限按格子实际覆盖面积分摊。
-function evaluate(axes,counts,compressed) {
+function evaluate(axes,counts) {
 	const k=axes.length, quadrants=[0,0,0,0], ink=[];
-	let total=0, x=0, y=0, occupied=0, peak=0, crowded=0, links=0, frames=0;
+	let total=0, x=0, y=0, occupied=0, peak=0, crowded=0, frames=0;
 	for (let i=0;i<k;i++) for (let j=0;j<k;j++) {
 		const count=counts[i*k+j];
-		const n=compressed?logFrames(count):count;
+		const n=logFrames(count);
 		let weight=0;
 		if (i===j) {
 			const b=bands(axes[i].members.length);
-				// 对角格按原圈距估计视觉重量，微调绘制间距时保持切法与排列稳定。
+			// 对角格按原圈距估计视觉重量，微调绘制间距时保持切法与排列稳定。
 			weight=b*(78-7*(b-1));
 		} else if (n) {
 			occupied++;
-			links+=count;
 			frames+=n;
 			peak=Math.max(peak,n);
 			// 引用框从 side(n) 均匀缩至 16。以边长 340px 的中央画面为基准。
@@ -64,18 +63,11 @@ function evaluate(axes,counts,compressed) {
 	const pressure=2*crowded/frames + .075*Math.max(0,peak-5);
 	const loss=5*(density-.55)**2 + pressure
 		+ 8*offset**2 + 1.8*imbalance**2 + 3*Math.max(0,Math.abs(contrast-.55)-.12)**2;
-	return {axes,loss,density,occupied,eligible,offset,imbalance,contrast,links,peak,frames,pressure};
-}
-
-// 同一个切法固定行列顺序，单独替换圈数规则，便于比较。
-export function scoreCut({children,refs},compressed) {
-	const k=children.length, counts=new Uint32Array(k*k);
-	refs.forEach((row,i)=>row.forEach((list,j)=>{counts[i*k+j]=list.length;}));
-	return evaluate(children,counts,compressed);
+	return {axes,loss};
 }
 
 // 未展开的分量不占中央的行列。展开后，同一分量的全部子树始终连续。
-export function chooseCut(roots,compressed=false) {
+export function chooseCut(roots) {
 	const expandable=roots.filter(c=>c.children);
 	if (!expandable.length) return;
 	const component=new Map(), edges=[];
@@ -99,7 +91,7 @@ export function chooseCut(roots,compressed=false) {
 			counts[i*k+j]++;
 			if (refs) (refs[i][j]??=[]).push(edge);
 		}
-		return evaluate(axes,counts,compressed);
+		if (!refs) return evaluate(axes,counts);
 	}
 	// 初态是全部独立分量。每步打开一个尚在外围的分量，或继续细分中央的一条轴。
 	const seen=new Set();
@@ -135,8 +127,7 @@ export function chooseCut(roots,compressed=false) {
 		return row;
 	}
 	const tree=block([...opened]);
-	let swaps=0;
-	for (;swaps<4;swaps++) {
+	for (let swaps=0;swaps<4;swaps++) {
 		let move;
 		for (const row of siblings) for (let i=0;i<row.length;i++) for (let j=0;j<i;j++) {
 			const swap=()=>{ [row[i],row[j]]=[row[j],row[i]]; };
@@ -153,5 +144,5 @@ export function chooseCut(roots,compressed=false) {
 	}
 	const refs=best.axes.map(()=>[]);
 	project(best.axes,refs);
-	return {best,children:best.axes,rim,refs,tried:seen.size,swaps};
+	return {children:best.axes,rim,refs};
 }
