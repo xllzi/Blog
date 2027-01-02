@@ -182,17 +182,17 @@ path.dim { opacity: .08; }
 }
 [data-variant=C] #art { overflow: clip; }
 
-/* D · the surrounding canvas expands, the matrix stays at most 5 × 5. */
+/* D · 顶层稀疏矩阵和逐层展开的子簇。 */
 #atlas,#field { position: absolute; inset: 0; }
-#field.outside { overflow: clip; cursor: grab; touch-action: none; }
-#field.outside:active { cursor: grabbing; }
-.island { position: absolute; transform: translate(-50%,-50%); cursor: zoom-in; }
-.island svg,.address svg,.frame-ink svg { width: 100%; height: 100%; display: block; }
-.island:hover,.address.active { color: var(--red); }
+#field.window { touch-action: none; }
+#slice { position: absolute; bottom: calc(100% + 5px); left: 9%; width: 82%; height: 20px; }
+.pure #slice { visibility: hidden; }
+#atlas-controls [aria-pressed=true] { color: var(--red); text-decoration: underline; text-underline-offset: 4px; }
+.address svg,.frame-ink svg { width: 100%; height: 100%; display: block; }
+.address.active { color: var(--red); }
 #field.inside {
 	inset: 7%;
 	display: grid;
-	grid-template: repeat(var(--order),1fr) / repeat(var(--order),1fr);
 }
 .frame-ink { position: absolute; pointer-events: none; inset: -8%; }
 #atlas-level { margin: 0 auto 0 20px; color: var(--grey); font-size: 13px; }
@@ -206,6 +206,7 @@ path.dim { opacity: .08; }
 	font-size: 12px;
 	color: var(--grey);
 }
+#field.window .address span { top: -5px; left: -4px; }
 .address.active span,.address.related,.address.related span { color: var(--red); }
 #atlas-controls {
 	position: absolute;
