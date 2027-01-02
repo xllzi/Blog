@@ -62,7 +62,7 @@ function evaluate(axes,counts,compressed) {
 	const contrast=delta/mass;
 	const pressure=2*crowded/frames + .075*Math.max(0,peak-5);
 	const loss=5*(density-.55)**2 + pressure
-		+ 12*offset**2 + 1.8*imbalance**2 + 3*Math.max(0,Math.abs(contrast-.55)-.12)**2;
+		+ 8*offset**2 + 1.8*imbalance**2 + 3*Math.max(0,Math.abs(contrast-.55)-.12)**2;
 	return {axes,loss,density,occupied,eligible,offset,imbalance,contrast,links,peak,frames,pressure};
 }
 
@@ -122,7 +122,7 @@ export function chooseCut(roots,compressed=false) {
 				next.push(candidate);
 			}
 		}
-		beam=next.sort((a,b)=>a.loss-b.loss).slice(0,6);
+		beam=next.sort((a,b)=>a.loss-b.loss).slice(0,3);
 	}
 	const opened=new Set(best.axes.map(a=>component.get(a)));
 	const rim=roots.filter(root=>!opened.has(root));
