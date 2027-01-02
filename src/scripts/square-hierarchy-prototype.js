@@ -33,9 +33,8 @@ export function clusterNotes(notes) {
 	let nodes=clusters.slice(), serial=clusters.length;
 	const levels=[nodes.length];
 	while (edges.length) {
-		const {groups,joins,group}=partition(nodes,edges);
-		// 如果再合并一轮就会消掉所有跨组引用，直接以本轮输入作为矩阵的轴。
-		if (edges.every(({a,b})=>group.get(a)===group.get(b))) break;
+		// 合并到独立连通分量。哪些分量展开、展开几层由构图算法决定。
+		const {groups,joins}=partition(nodes,edges);
 		const next=[], owner=new Map();
 		for (const group of groups) {
 			// 不为本轮没有伙伴的节点套一层空壳。
@@ -69,16 +68,11 @@ export function clusterNotes(notes) {
 		levels.push(nodes.length);
 	}
 	const roots=nodes.sort((a,b)=>b.members.length-a.members.length || a.i-b.i);
-	// 顶层是视图，不把各个分量合并成一个簇。稀疏存储，只为有引用的格子分配列表。
+	// 虚拟根仅用于导航。独立分量之间没有引用。
 	let top=roots[0];
 	if (roots.length>1) {
-		const index=new Map(roots.map((c,i)=>[c,i]));
 		top={i:0,members:notes,children:roots,refs:roots.map(()=>[]),depth:1+Math.max(...roots.map(c=>c.depth))};
 		for (const node of roots) node.parent=top;
-		for (const {a,b,from,ref} of edges) {
-			const row=top.refs[index.get(a)];
-			(row[index.get(b)]??=[]).push({from,ref});
-		}
 	}
 	return {places,incoming,clusters,roots,top,levels};
 }
@@ -107,5 +101,5 @@ function partition(nodes,edges) {
 		joins.push(pair);
 		for (const c of y) { x.add(c); group.set(c,x); }
 	}
-	return {groups:new Set(group.values()),joins,group};
+	return {groups:new Set(group.values()),joins};
 }

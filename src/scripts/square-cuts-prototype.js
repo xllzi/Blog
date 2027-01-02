@@ -47,47 +47,72 @@ function evaluate(axes,counts,compressed) {
 		}
 	}
 	const contrast=delta/mass;
-	const loss=5*(density-.55)**2 + 2*crowded/frames + .075*Math.max(0,peak-5)
+	const pressure=2*crowded/frames + .075*Math.max(0,peak-5);
+	const loss=5*(density-.55)**2 + pressure
 		+ 12*offset**2 + 1.8*imbalance**2 + 3*Math.max(0,Math.abs(contrast-.55)-.12)**2;
-	return {axes,loss,density,offset,imbalance,contrast,links,peak,frames};
+	return {axes,loss,density,offset,imbalance,contrast,links,peak,frames,pressure};
 }
 
+// 同一个切法固定行列顺序，单独替换圈数规则，便于比较。
+export function scoreCut({children,refs},compressed) {
+	const k=children.length, counts=new Uint32Array(k*k);
+	refs.forEach((row,i)=>row.forEach((list,j)=>{counts[i*k+j]=list.length;}));
+	return evaluate(children,counts,compressed);
+}
+
+// 未展开的分量不占中央的行列。展开后，同一分量的全部子树始终连续。
 export function chooseCut(roots,compressed=false) {
-	if (roots.length<2 || roots.length>26) return;
-	const edges=[];
-	for (const group of roots) for (const from of group.members) {
-		for (const ref of from.links) edges.push({from,ref});
+	const expandable=roots.filter(c=>c.children);
+	if (!expandable.length) return;
+	const component=new Map(), edges=[];
+	function index(c,root) {
+		component.set(c,root);
+		c.children?.forEach(child=>index(child,root));
+	}
+	for (const root of expandable) {
+		index(root,root);
+		for (const from of root.members) for (const ref of from.links) edges.push({from,ref});
 	}
 	const owner=new Map();
 	function project(axes,refs) {
 		const k=axes.length;
 		const counts=new Uint32Array(k*k);
+		owner.clear();
 		axes.forEach((a,i)=>{for (const note of a.members) owner.set(note.id,i);});
 		for (const edge of edges) {
 			const i=owner.get(edge.from.id),j=owner.get(edge.ref.target);
-			if (j===undefined || i===j) continue;
+			if (i===undefined || j===undefined || i===j) continue;
 			counts[i*k+j]++;
 			if (refs) (refs[i][j]??=[]).push(edge);
 		}
 		return evaluate(axes,counts,compressed);
 	}
-	// 每步展开一个节点。保留六个候选继续试，允许经过暂时变差的中间构图。
-	const initial=project(roots), seen=new Set();
-	let best=initial, beam=[initial];
+	// 初态是全部独立分量。每步打开一个尚在外围的分量，或继续细分中央的一条轴。
+	const seen=new Set();
+	let best, beam=[{axes:[]}];
 	while (beam.length) {
 		const next=[];
-		for (const {axes} of beam) for (const a of axes) {
-			if (!a.children || axes.length+a.children.length-1>26) continue;
-			const cut=axes.flatMap(c=>c===a?a.children:[c]);
-			const key=cut.map(c=>c.i).join(',');
-			if (seen.has(key)) continue;
-			seen.add(key);
-			const candidate=project(cut);
-			if (candidate.loss<best.loss) best=candidate;
-			next.push(candidate);
+		for (const {axes} of beam) {
+			const opened=new Set(axes.map(a=>component.get(a)));
+			const frontier=[...axes,...expandable.filter(r=>!opened.has(r))];
+			for (const a of frontier) {
+				if (!a.children) continue;
+				const root=component.get(a);
+				const cut=a===root ? [...axes,...a.children].sort((x,y)=>component.get(x).i-component.get(y).i)
+					: axes.flatMap(c=>c===a?a.children:[c]);
+				if (cut.length>26) continue;
+				const key=cut.map(c=>c.i).join(',');
+				if (seen.has(key)) continue;
+				seen.add(key);
+				const candidate=project(cut);
+				if (!best || candidate.loss<best.loss) best=candidate;
+				next.push(candidate);
+			}
 		}
 		beam=next.sort((a,b)=>a.loss-b.loss).slice(0,6);
 	}
+	const opened=new Set(best.axes.map(a=>component.get(a)));
+	const rim=roots.filter(root=>!opened.has(root));
 	// 同父分支整块交换，同时置换行和列。已选中的节点、各格引用与簇内顺序不变。
 	const frontier=new Set(best.axes), siblings=[];
 	function block(nodes) {
@@ -95,7 +120,7 @@ export function chooseCut(roots,compressed=false) {
 		siblings.push(row);
 		return row;
 	}
-	const tree=block(roots);
+	const tree=block([...opened]);
 	let swaps=0;
 	for (;swaps<4;swaps++) {
 		let move;
@@ -114,5 +139,5 @@ export function chooseCut(roots,compressed=false) {
 	}
 	const refs=best.axes.map(()=>[]);
 	project(best.axes,refs);
-	return {initial,best,children:best.axes,refs,tried:seen.size+1,swaps};
+	return {best,children:best.axes,rim,refs,tried:seen.size,swaps};
 }

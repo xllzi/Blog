@@ -1,21 +1,28 @@
 import { clusterNotes } from './square-hierarchy-prototype.js';
-import { chooseCut, bands, side, logFrames } from './square-cuts-prototype.js';
+import { chooseCut, scoreCut, bands, side, logFrames } from './square-cuts-prototype.js';
 export { clusterNotes };
 
-// 外围只挪走顶层入度、出度都为零的组。保留原始下标，矩阵格仍取原来的引用列表。
-function splitAxes(top) {
-	const center=[], rim=[], linked=new Set();
-	top.refs?.forEach((row,i)=>row.forEach((refs,j)=>{
-		if (i!==j && refs.length) { linked.add(i); linked.add(j); }
+// 固定层次的对照布局只展开最深分量的第一层。自适应搜索直接从全部分量出发。
+function comparisonView(components,tree) {
+	const depth=components[0].depth;
+	if (!depth) return tree;
+	const expanded=components.filter(c=>c.depth===depth);
+	const children=components.flatMap(c=>c.depth===depth?c.children:[c])
+		.sort((a,b)=>b.members.length-a.members.length || a.i-b.i);
+	const index=new Map(children.map((c,i)=>[c,i]));
+	const refs=children.map(()=>[]);
+	for (const c of expanded) c.refs.forEach((row,i)=>row.forEach((list,j)=>{
+		if (list.length) refs[index.get(c.children[i])][index.get(c.children[j])]=list;
 	}));
-	top.children?.forEach((_,i)=>(linked.has(i)?center:rim).push(i));
-	return {center,rim};
+	return {i:0,children,refs};
 }
 
-// 在方阵四周逐圈留出格位。按周长均匀取样，给空白留出空间。
-function rimSlots(count) {
-	const layers=Math.max(1,Math.round(Math.sqrt(count/24)));
-	const side=Math.max(2*layers+6,Math.ceil(count/(3.2*layers))+layers);
+// 中央和外围使用同一格距。中央边框伸出约 6%，再留半格空隙。
+function rimSlots(count,k) {
+	const inner=k+(k?Math.ceil(.12*k+1):0);
+	let layers=1;
+	while (4*layers*(inner+layers)<count) layers++;
+	const side=inner+2*layers;
 	const slots=[];
 	for (let d=0;d<layers;d++) {
 		const hi=side-1-d;
@@ -29,7 +36,9 @@ function rimSlots(count) {
 }
 
 export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clearSelection}) {
-	const {places,incoming,roots,top,levels} = clusterNotes(notes);
+	const {places,incoming,roots:components,top:tree,levels} = clusterNotes(notes);
+	const top=comparisonView(components,tree);
+	const roots=top.children??components;
 	const $ = id => document.getElementById(id);
 	const atlas = document.createElement('div');
 	atlas.id = 'atlas';
@@ -42,10 +51,13 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 	$('prototype').querySelector('h1').after(level);
 	const history = [];
 	const large=roots.length>5;
-	const {center,rim}=splitAxes(top);
-	const central=center.map(i=>roots[i]);
-	const cut=chooseCut(central);
-	const logCut=chooseCut(central,true);
+	const center=[], rim=[], independent=new Set(components);
+	top.children?.forEach((c,i)=>{
+		if (independent.has(c)) rim.push(c);
+		else center.push(i);
+	});
+	const cut=chooseCut(components);
+	const logCut=chooseCut(components,true);
 	const modes=large ? [['weighted','按篇数'],['equal','等宽'],['window','局部']] : [['equal','等宽']];
 	if (rim.length) modes.unshift(['rim','外围']);
 	if (cut) modes.unshift(['adaptive','自适应'],['log2','log₂']);
@@ -58,7 +70,7 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 	let current=home(), selected=null;
 	const around=()=>current===top && mode==='rim';
 	caption('引用矩阵','', '',
-		'行引用列。非对角格通常一框一条。log₂ 模式每翻倍加一圈，从外到内依次收录第 1、2–3、4–7、8–15… 条，点按可逐条查看。对角线是组或笔记，开口表示目标缺失。外围组只有内部引用或没有引用。每篇加入来往引用最多的簇，无联系或已满则新建。上层按归一化的双向引用强度合并，每组最多五项。',
+		'行引用列。非对角格通常一框一条。log₂ 模式每翻倍加一圈，从外到内依次收录第 1、2–3、4–7、8–15… 条，点按可逐条查看。对角线是组或笔记，开口表示目标缺失。外围是未展开的独立分量，可能有内部引用。每篇加入来往引用最多的簇，无联系或已满则新建。上层按归一化的双向引用强度合并，每组最多五项。',
 		[[ring('a',78)+ring('b',60)+ring('c',42),'对角入口'],[ring('d',52),'一条引用'],[ring('e',68)+ring('f',16),'两条引用']]);
 	if (cut) {
 		const pct=x=>(100*x).toFixed(1)+'%';
@@ -68,8 +80,16 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 		const head=document.createElement('summary');
 		head.textContent='构图比较 · 逐条与 log₂';
 		report.append(head);
-		for (const text of ['原层次　'+summary(cut.initial),'自适应　'+summary(cut.best),'log₂　'+summary(logCut.best),
-			'两种自适应方案各自搜索切法，再交换同级分支的位置。中央非对角占用暂取 55% 为目标。按线长估计墨量，兼顾圈距、重心与四象限均衡，允许邻格疏密有别。',
+		const linearOnLog=scoreCut(logCut,false), logOnLinear=scoreCut(cut,true);
+		const pair=(a,b,key='loss')=>a[key].toFixed(3)+' / '+b[key].toFixed(3);
+		for (const text of [
+			'从 '+components.length+' 个独立分量出发，每次展开一个分量或子簇。未展开的分量留在外围。',
+			'自适应　'+summary(cut.best),'log₂　'+summary(logCut.best),
+			'固定切法，比较损失（逐条 / log₂，越低越好）',
+			'自适应选的 '+cut.children.length+' 阶　'+pair(cut.best,logOnLinear),
+			'log₂ 选的 '+logCut.children.length+' 阶　'+pair(linearOnLog,logCut.best),
+			'固定 log₂ 的行列，最密格有 '+linearOnLog.peak+' 条引用。逐条画 '+linearOnLog.peak+' 圈，压缩后画 '+logCut.best.peak+' 圈。超过 5 圈或圈距太小会扣分。整幅矩阵的这两项损失为 '+pair(linearOnLog,logCut.best,'pressure')+'。压缩也改变估算墨量，空格位置不变。',
+			'两种方案独立搜索，目标占用 55%，兼顾重心、四象限均衡与邻格差异。',
 			...[cut,logCut].map((c,i)=>(i?'log₂':'逐条')+' · '+c.tried+' 种切法 · '+c.swaps+' 次换位。各组篇数　'+c.best.axes.map(a=>a.members.length).join(' · '))]) {
 			const p=document.createElement('p');
 			p.textContent=text;
@@ -106,7 +126,7 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 		reset();
 		if (c===top && mode==='window') {
 			let child=current;
-			while (child.parent && child.parent!==top) child=child.parent;
+			while (child.parent && !roots.includes(child)) child=child.parent;
 			const i=roots.indexOf(child);
 			if (i<start || i>=start+5) start=Math.max(0,Math.min(i-2,roots.length-5));
 		}
@@ -143,7 +163,7 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 		tools.replaceChildren();
 		if (history.length) button(tools,'↖ 返回','返回上一视图',back);
 		if (current!==home()) {
-			if (current.parent!==top && !home().children?.includes(current)) button(tools,'上层','查看父级矩阵',()=>visit(current.parent));
+			if (current.parent && current.parent!==tree && !home().children?.includes(current) && !home().rim?.includes(current)) button(tools,'上层','查看父级矩阵',()=>visit(current.parent));
 			button(tools,'全览','显示顶层矩阵',()=>visit(home()));
 		} else if (modes.length>1) {
 			for (const [id,label] of modes) {
@@ -211,23 +231,21 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 	};
 	field.onpointerup=field.onpointercancel=field.onpointerleave=()=>{drag=null;};
 
-	function drawRim() {
-		const {points,side,layers}=rimSlots(rim.length);
+	function drawRim(groups,k) {
+		const {points,side}=rimSlots(groups.length,k);
 		const outer=document.createElement('div');
 		outer.id='outliers';
 		outer.style.setProperty('--side',side);
-		field.style.inset=(100*(layers+.55)/side+3)+'%';
+		field.style.inset=(50*(side-k)/side)+'%';
 		const title=$('title').textContent;
-		for (const [i,index] of rim.entries()) {
-			const c=roots[index], count=c.members.length;
+		for (const [i,c] of groups.entries()) {
+			const count=c.members.length;
 			const label=`外围 · ${name(c)} · ${count} 篇`;
 			const b=button(outer,'',label,()=>visit(c));
 			const [x,y]=points[i];
 			b.style.gridArea=(y+1)+' / '+(x+1);
-			b.dataset.group=index;
-			const sections=c.members.reduce((sum,n)=>sum+n.sections.length,0);
-			const size=Math.min(78,18+4*sections);
-			b.innerHTML=svg(ring('rim'+c.i,size,{width:1.1}));
+			b.dataset.group=c.i;
+			b.innerHTML=svg(ring('rim'+c.i,72,{width:1.1}));
 			b.onfocus=b.onpointerenter=()=>{ $('title').textContent=label; };
 			b.onblur=b.onpointerleave=()=>{ if (outer.isConnected) $('title').textContent=title; };
 		}
@@ -259,13 +277,14 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 			$('stats').textContent='簇 '+current.i+' · '+items.length+' 篇';
 		}
 		if (around() || adaptive) {
+			const peripheral=adaptive?current.rim:rim;
 			level.textContent=(current===logCut?'log₂':adaptive?'自适应':'外围')+' · '+(axes.length ? axes.length+' × '+axes.length : '独立组');
-			$('title').textContent='矩阵 '+axes.length+' 组 · 外围 '+rim.length+' 组';
-			if (rim.length) drawRim();
+			$('title').textContent='矩阵 '+axes.length+' 组 · 外围 '+peripheral.length+' 组';
+			if (peripheral.length) drawRim(peripheral,axes.length);
 			if (!axes.length) { highlight(); return; }
 		}
-		if (cut && (adaptive || around() || (outer && mode==='equal' && !rim.length))) {
-			const {density,peak,links,frames:total}=adaptive?current.best:cut.initial;
+		if (adaptive) {
+			const {density,peak,links,frames:total}=current.best;
 			$('stats').textContent=links+' 条'+(mode==='log2'?' / '+total+' 框':'')+' · 占用 '+Math.round(density*100)+'% · 最多 '+peak+' 圈';
 		}
 		const border=document.createElement('div');
