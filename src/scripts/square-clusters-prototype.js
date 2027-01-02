@@ -1,47 +1,8 @@
-// D · 簇。每篇文章只有一个地址（格位 + 簇内序号），增量加入时不搬动旧成员。
-export function clusterNotes(notes) {
-	const places = new Map(), incoming = new Map(), clusters = [], occupied = new Set();
-	for (const n of notes) for (const ref of n.links) {
-		if (!incoming.has(ref.target)) incoming.set(ref.target, []);
-		incoming.get(ref.target).push({n,ref});
-	}
-	const positions = [];
-	for (let r=0; positions.length<notes.length; r++) {
-		for (let x=-r;x<=r;x++) for (let y=-r;y<=r;y++) {
-			if (Math.max(Math.abs(x),Math.abs(y))===r) positions.push({x,y});
-		}
-	}
-	for (const n of notes) {
-		const votes = new Map();
-		const vote = id => {
-			const c = places.get(id);
-			if (c) votes.set(c, (votes.get(c) ?? 0)+1);
-		};
-		for (const ref of n.links) vote(ref.target);
-		for (const {n:source} of incoming.get(n.id) ?? []) vote(source.id);
-		const [closest] = [...votes.keys()].sort((a,b) => votes.get(b)-votes.get(a) || a.i-b.i);
-		let c = closest;
-		if (!c || c.members.length===5) {
-			// Keep the connected cluster close. Unconnected notes grow out from the centre.
-			let best = Infinity, point;
-			for (const p of positions) {
-				if (occupied.has(p)) continue;
-				let score = p.x**2+p.y**2;
-				for (const [other,w] of votes) score += 6*w*((p.x-other.x)**2+(p.y-other.y)**2);
-				if (score<best) { best=score; point=p; }
-			}
-			occupied.add(point);
-			c = {...point,i:clusters.length+1,members:[]};
-			clusters.push(c);
-		}
-		c.members.push(n);
-		places.set(n.id,c);
-	}
-	return {places,incoming,clusters};
-}
+import { clusterNotes } from './square-hierarchy-prototype.js';
+export { clusterNotes };
 
 export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clearSelection}) {
-	const {places,incoming,clusters} = clusterNotes(notes);
+	const {places,incoming,clusters,roots,levels} = clusterNotes(notes);
 	const $ = id => document.getElementById(id);
 	const atlas = document.createElement('div');
 	atlas.id = 'atlas';
@@ -53,46 +14,19 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 	level.setAttribute('role','status');
 	$('prototype').querySelector('h1').after(level);
 	const history = [];
-	const neighbors = new Map(clusters.map(c=>[c,new Set()]));
-	for (const n of notes) for (const l of n.links) {
-		const a=places.get(n.id), b=places.get(l.target);
-		if (!b || a===b) continue;
-		neighbors.get(a).add(b);
-		neighbors.get(b).add(a);
-	}
-	const xs = clusters.map(c=>c.x), ys = clusters.map(c=>c.y);
-	const left=Math.min(...xs), top=Math.min(...ys), right=Math.max(...xs), bottom=Math.max(...ys);
-	// Fit the outer bounds of the displayed tiles, including the partial outer groups.
-	const stepAt = span => {
-		let step=1;
-		while (span/step>7.5) step*=3;
-		return step;
-	};
-	let step=1, full;
-	do {
-		const [x1,y1,x2,y2]=[left,top,right,bottom].map(v=>Math.round(v/step)*step);
-		full={x:(x1+x2)/2,y:(y1+y2)/2,span:Math.max(x2-x1,y2-y1)+step*1.15};
-		if (stepAt(full.span)===step) break;
-		step*=3;
-	} while (true);
+	// 全览中只有互不连通的分支。坐标不参与任何一层的合并。
+	const side=Math.ceil(Math.sqrt(roots.length));
+	const full={x:0,y:0,span:side+.1};
 	let camera={...full};
-	// An address never changes when a cluster acquires another member.
-	const symbols=new Map();
-	for (const c of clusters) {
-		const available=[14,26,38,50,62,74,86], sizes=[];
-		for (const n of c.members) {
-			const ideal=14+12*Math.min(6,Math.floor(n.sections.length/2)-1);
-			available.sort((a,b)=>Math.abs(a-ideal)-Math.abs(b-ideal) || a-b);
-			sizes.push(available.shift());
-		}
-		symbols.set(c,sizes);
-	}
-	let current = clusters.length===1 ? clusters[0] : null;
-	let selected = null;
-	const status = () => `${clusters.length} 簇 · ${current?.members.length??notes.length} 篇入画`;
-	caption('一个方框，一簇笔记','拖动画面，点方框进入引用矩阵。', status(),
-		'按发表顺序加入。每条来往引用算一票，票最多的簇优先。无票另起一簇，满五篇就在附近另起一簇。每圈一篇，小节越多越靠外，重叠时取最近空位。悬停看跨簇引用，拖动平移，滚轮缩放。远景只把相邻的 3 × 3 格收进同一个区域。中景一格一簇。簇内矩阵的对角线是笔记，行是出处，列是去处。开口表示有未发表的链接。',
-		[[ring('a',48),'一篇'],[ring('b',80)+ring('a',48)+ring('c',16),'三篇'],[ring('d',84)+ring('e',76),'多簇']]);
+	const points=Array.from({length:side**2},(_,i)=>({
+		x:i%side-(side-1)/2, y:Math.floor(i/side)-(side-1)/2,
+	})).sort((a,b)=>a.x*a.x+a.y*a.y-b.x*b.x-b.y*b.y);
+	const name=c=>c.children?'分组 '+c.i:'簇 '+c.i;
+	let current=roots[0], selected=null;
+	caption('引用矩阵','', '',
+		'每篇加入来往引用最多的簇。无引用或该簇已满时另起一簇。再按簇间双向引用数除以双方对外引用量的几何平均数，从高到低合并，每组最多五项。逐层重复，互不连通的分支分开保留。默认进入最大分支。对角线可展开，行是出处，列是去处。开口表示有尚未发表的链接。',
+		[[ring('a',78)+ring('b',60)+ring('c',42),'子簇'],[ring('d',26),'少量引用'],[ring('e',58)+ring('f',30),'较多引用']]);
+	$('method').append(document.createElement('br'),'各轮簇数　'+levels.join(' → '));
 	const button = (parent,text,title,fn) => {
 		const b=document.createElement('button');
 		b.textContent=text;
@@ -150,88 +84,54 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 		field.replaceChildren();
 		tools.replaceChildren();
 		if (history.length) button(tools,'↖ 返回','返回上一视图',back);
-		button(tools,'全览','显示全部簇',()=>{
-			save(); reset(); current=null; camera={...full}; render();
-		}).id='atlas-home';
-		if (!current) {
+		if (current?.parent) button(tools,'上层','查看父级矩阵',()=>visit(current.parent));
+		if (current) {
+			button(tools,'全览 · '+roots.length,'显示全部簇',()=>{
+				save(); reset(); current=null; camera={...full}; render();
+			});
+		} else {
 			button(tools,'−','缩小画面',()=>scale(1.45));
 			button(tools,'＋','放大画面',()=>scale(1/1.45));
 		}
-		if (!current) button(tools,'最新','定位最新一篇',()=>visit(places.get(notes.at(-1).id),notes.at(-1)));
+		button(tools,'最新','定位最新一篇',()=>visit(places.get(notes.at(-1).id),notes.at(-1)));
 		button(tools,'找笔记','查找并定位笔记',locate);
 		field.className=current?'inside':'outside';
 		if (current) matrix();
 		else landscape();
 	}
 	function scale(factor,dx=0,dy=0) {
-		if (current) return;
-		const span=Math.max(1.3, Math.min(full.span*1.4,camera.span*factor));
+		const span=Math.max(1, Math.min(full.span,camera.span*factor));
 		camera.x+=dx*(camera.span-span);
 		camera.y+=dy*(camera.span-span);
 		camera.span=span;
 		landscape();
 	}
 	function landscape() {
-		camera.x=Math.max(left,Math.min(right,camera.x));
-		camera.y=Math.max(top,Math.min(bottom,camera.y));
-		const step=stepAt(camera.span);
-		const far=step>1;
-		level.textContent=step>3 ? '远景 · 大区域' : far ? '远景 · 小区域' : '中景 · 笔记簇';
-		$('atlas-home').disabled=camera.span===full.span && camera.x===full.x && camera.y===full.y;
-		const groups=new Map();
-		for (const c of clusters) {
-			const x=Math.round(c.x/step)*step, y=Math.round(c.y/step)*step;
-			const id=x+','+y;
-			if (!groups.has(id)) groups.set(id,{x,y,list:[]});
-			groups.get(id).list.push(c);
-		}
-		const unit=100/camera.span;
-		const visible=new Map();
-		field.replaceChildren();
-		for (const {x,y,list} of groups.values()) {
-			const u=50+(x-camera.x)*unit, v=50+(y-camera.y)*unit;
-			const size=unit*step;
-			if (2*Math.max(Math.abs(x-camera.x),Math.abs(y-camera.y)) >= camera.span+step) continue;
-			const c=list[0];
-			const count=list.reduce((sum,item)=>sum+item.members.length,0);
-			const label=far ? `${list.length} 簇 · ${count} 篇` : `簇 ${c.i} · ${count} 篇`;
-			const b=button(field,'',label,()=>{
-				if (!far) visit(c);
-				else {
-					save(); reset();
-					camera={x,y,span:step};
-					render();
-				}
-				if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-					field.animate([
-						{transform:`translate(${u-50}%,${v-50}%) scale(${Math.min(size/100,1)})`, opacity:.35},
-						{transform:'none',opacity:1}
-					],{duration:285,easing:'cubic-bezier(.2,.65,.3,1)'});
-				}
-			});
-			b.className='island';
-			Object.assign(b.style,{left:u+'%',top:v+'%',width:size+'%',height:size+'%'});
-			const density=Math.min(1,count/(2*step*step));
-			const outer=42+44*density;
-			const rings=far ? [outer,outer-8,...[16,32,48].filter(s=>s<outer-16)] : symbols.get(c);
-			b.innerHTML=svg(rings.map((s,i)=>ring(c.i+'-cluster-'+i,s)).join(''));
-			for (const item of list) visible.set(item,b);
-			b.onfocus=b.onpointerenter=()=>{
-				if (drag) return;
-				const related=new Set(list.flatMap(item=>[...neighbors.get(item)]));
-				for (const item of list) related.delete(item);
-				for (const other of related) visible.get(other)?.classList.add('connected');
-				$('title').textContent=label+' · 关联 '+related.size+' 簇';
-			};
-			b.onblur=b.onpointerleave=()=>{
-				field.querySelectorAll('.connected').forEach(el=>el.classList.remove('connected'));
-				$('title').textContent=overview;
-			};
-		}
-		const overview=far ? '一格是一个区域，最多容纳 '+step**2+' 簇' : '一格是一簇，一圈是一篇';
+		const bound=(full.span-camera.span)/2;
+		camera.x=Math.max(-bound,Math.min(bound,camera.x));
+		camera.y=Math.max(-bound,Math.min(bound,camera.y));
+		level.textContent='全览 · 独立分支';
+		const overview=roots.length+' 个互不连通的分支';
 		$('title').textContent=overview;
-		$('hint').textContent=far ? (step>3 ? '点方框，展开这个区域里的小区域。' : '点方框，展开这个区域里的笔记簇。') : '点一簇，查看簇内笔记如何互相引用。';
-		$('stats').textContent=`${clusters.length} 簇 · ${Math.round(full.span/camera.span*100)}%`;
+		$('hint').textContent='每格一条分支。点方框进入，拖动或滚轮缩放。';
+		$('stats').textContent=clusters.length+' 簇 · '+Math.round(full.span/camera.span*100)+'%';
+		field.replaceChildren();
+		const size=100/camera.span;
+		for (const [index,c] of roots.entries()) {
+			const {x,y}=points[index];
+			if (2*Math.max(Math.abs(x-camera.x),Math.abs(y-camera.y))>=camera.span+1) continue;
+			const label='分支 '+(index+1)+' · '+c.members.length+' 篇';
+			const b=button(field,'',label,()=>visit(c));
+			b.className='island';
+			const u=50+(x-camera.x)*size, v=50+(y-camera.y)*size;
+			Object.assign(b.style,{left:u+'%',top:v+'%',width:size+'%',height:size+'%'});
+			const rings=c.children ? [86,76,58,40,22] :
+				c.members.length===1 ? [16+12*Math.min(5,Math.floor(c.members[0].sections.length/3))] :
+				c.members.map((n,i)=>[44,72,16,58,30][i]);
+			b.innerHTML=svg(rings.map((s,i)=>ring(c.i+'-root-'+i,s)).join(''));
+			b.onfocus=b.onpointerenter=()=>{ if (!drag) $('title').textContent=label; };
+			b.onblur=b.onpointerleave=()=>{ $('title').textContent=overview; };
+		}
 	}
 	let drag, moved=false;
 	field.onpointerdown=e=>{
@@ -257,31 +157,47 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 	};
 
 	function matrix() {
-		const m=current.members;
-		field.style.setProperty('--order',m.length);
-		level.textContent='近景 · 引用矩阵';
-		$('title').textContent=`簇 ${current.i} · ${m.length} 篇`;
-		$('stats').textContent=status();
+		const branch=current.children;
+		const items=branch??current.members;
+		const idx=roots.indexOf(current);
+		field.style.setProperty('--order',items.length);
+		level.textContent=branch ? '簇间矩阵 · 第 '+current.depth+' 层' : '簇内矩阵 · 笔记';
+		$('title').textContent=(idx<0?name(current):'分支 '+(idx+1)+' / '+roots.length)+' · '+current.members.length+' 篇';
+		$('stats').textContent=branch ? items.length+' 个子簇 · '+current.refs.flat().reduce((s,a)=>s+a.length,0)+' 条引用' : '簇 '+current.i+' · '+items.length+' 篇';
 		const border=document.createElement('div');
 		border.className='frame-ink';
 		border.innerHTML=svg(ring('border'+current.i,96,{width:1}));
 		field.append(border);
-		for (const [r,source] of m.entries()) {
-			for (const [col,dest] of m.entries()) {
+		for (const [r,source] of items.entries()) {
+			for (const [col,dest] of items.entries()) {
 				const self=r===col;
-				const refs=source.links.filter(l=>l.target===dest.id);
-				const reverse=dest.links.some(l=>l.target===source.id);
-				const gap=self && source.links.some(l=>!places.has(l.target));
-				const key=source.id+':'+dest.id;
-				const label=self ? source.title : source.title+(refs.length?' 引用 ':' 未引用 ')+dest.title;
+				const refs=refCount(r,col);
+				const key=branch ? 'group'+source.i+':'+dest.i : source.id+':'+dest.id;
+				const label=branch ? (self?'展开'+name(source)+'，'+source.members.length+' 篇':
+					name(source)+' 引用 '+name(dest)+'，'+refs+' 条') :
+					(self ? source.title : source.title+(refs?' 引用 ':' 未引用 ')+dest.title);
 				let drawing='';
 				if (self) {
-					const bands=Math.min(5,1+Math.floor(Math.log2(Math.max(1,source.sections.length))));
+					const gap=!branch && source.links.some(l=>!places.has(l.target));
+					const bands=branch ? Math.min(5,2+Math.floor(Math.log10(source.members.length))) :
+						Math.min(5,1+Math.floor(Math.log2(Math.max(1,source.sections.length))));
 					for (let i=0;i<bands;i++) drawing+=ring(key+i,78-i*14,{open:gap && i===0});
-				} else if (refs.length) {
-					drawing=ring(key,43)+(reverse?ring(key+'r',22):'');
+				} else if (refs) {
+					if (branch) {
+						const size=24+10*Math.min(4,Math.floor(Math.log2(refs)));
+						drawing=ring(key,size)+(refs>=4?ring(key+'r',size-24):'');
+					} else drawing=ring(key,43)+(refCount(col,r)?ring(key+'r',22):'');
 				}
 				const b=button(field,'',label,()=>{
+					if (branch && self) {
+						const pos=(r+.5)/items.length*100;
+						visit(source);
+						if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+							field.animate([{transform:`translate(${pos-50}%,${pos-50}%) scale(${1/items.length})`,opacity:.3},
+								{transform:'none',opacity:1}],{duration:260,easing:'ease-out'});
+						}
+						return;
+					}
 					reset();
 					selected=[r,col];
 					highlight();
@@ -300,33 +216,63 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 		highlight();
 		if (selected) detail(...selected);
 	}
+	function refCount(i,j) {
+		if (current.children) return current.refs[i][j].length;
+		return current.members[i].links.filter(l=>l.target===current.members[j].id).length;
+	}
 	function highlight(pair=selected) {
 		if (!current) return;
-		const m=current.members;
+		const branch=current.children;
+		const m=branch??current.members;
 		for (const b of field.querySelectorAll('.address')) b.classList.remove('active','related');
 		field.classList.toggle('reading',!!pair);
 		if (!pair) {
-			$('hint').textContent='点对角线看笔记，点其余格看谁引用了谁。';
+			$('hint').textContent=branch?'点对角线进入子簇，点其余格追溯原文。':'点对角线看笔记，点其余格看谁引用了谁。';
 			return;
 		}
-		const [r,c]=pair, a=m[r], b=m[c];
+		const [r,c]=pair;
 		const at=(i,j)=>field.querySelector(`[data-row="${i}"][data-col="${j}"]`);
 		at(r,c).classList.add('active');
 		if (r===c) {
-			for (const [i,n] of m.entries()) {
+			for (const i of m.keys()) {
 				if (i===r) continue;
-				if (a.links.some(l=>l.target===n.id)) at(r,i).classList.add('related');
-				if (n.links.some(l=>l.target===a.id)) at(i,r).classList.add('related');
+				if (refCount(r,i)) at(r,i).classList.add('related');
+				if (refCount(i,r)) at(i,r).classList.add('related');
 			}
-			$('hint').textContent=(r+1)+'　'+a.title;
+			$('hint').textContent=branch ? name(m[r])+' · '+m[r].members.length+' 篇，点按展开' : (r+1)+'　'+m[r].title;
 			return;
 		}
-		const has=a.links.some(l=>l.target===b.id);
 		at(r,r).classList.add('related');
 		at(c,c).classList.add('related');
-		$('hint').textContent=`第 ${r+1} 篇${has?'引用了':'没有引用'}第 ${c+1} 篇`;
+		$('hint').textContent=branch ? `第 ${r+1} 组引用第 ${c+1} 组 · ${refCount(r,c)} 条` :
+			`第 ${r+1} 篇${refCount(r,c)?'引用了':'没有引用'}第 ${c+1} 篇`;
 	}
 	function detail(r,c) {
+		if (!current.children) return noteDetail(r,c);
+		const refs=current.refs[r][c];
+		panel(`<small>${r+1} 行 · ${c+1} 列</small><h2>第 ${r+1} 组与第 ${c+1} 组</h2>
+			<p>第 ${r+1} 组引用第 ${c+1} 组 ${refs.length} 次，反向 ${refCount(c,r)} 次</p>`);
+		const info=$('inspect');
+		const why=document.createElement('details');
+		why.innerHTML='<summary>这层如何合并</summary><p>按联系强度依次合并，组号对应对角线。</p>'+
+			current.joins.map(({row,col,weight,score})=>
+				`<small>第 ${row+1}、${col+1} 组 · 来往 ${weight} 条 · 强度 ${score.toFixed(3)}</small>`).join('');
+		info.append(why);
+		if (refCount(c,r)) button(info,'查看反向引用','查看反向引用',()=>{
+			selected=[c,r]; highlight(); detail(c,r);
+		});
+		for (const {from,ref} of refs) {
+			const dest=places.get(ref.target).members.find(n=>n.id===ref.target);
+			const el=document.createElement('div');
+			el.className='entry';
+			el.innerHTML=link(from,ref.from)+'<small>引用了</small>'+link(dest,ref.anchor);
+			info.append(el);
+			for (const [n,action] of [[from,'定位出处'],[dest,'定位去处']]) {
+				button(el,action+' · 簇 '+places.get(n.id).i,action+' '+n.title,()=>visit(places.get(n.id),n));
+			}
+		}
+	}
+	function noteDetail(r,c) {
 		const m=current.members, a=m[r], b=m[c];
 		const row=r===c, refs=a.links.filter(l=>l.target===b.id);
 		panel(`<small>簇 ${current.i}　·　${row?'第 '+(r+1)+' 篇':(r+1)+' 行 · '+(c+1)+' 列'}</small>
