@@ -4,8 +4,6 @@
 	position: relative;
 	display: grid;
 	place-items: center;
-	margin: 0 auto;
-	width: min(100% - 2 * var(--edge), 75rem);
 	font-size: 0.9375rem;
 	line-height: 1.6;
 }
@@ -63,7 +61,7 @@
 #inspect section + section { border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
 @media (max-width: 1024px) {
 	.square:not(.preview) { --size: min(80vw, 60svh, 36rem); }
-	.square:not(.preview) #inspect { position: relative; width: min(100%, 27rem); max-height: none; }
+	.square:not(.preview) #inspect { position: relative; justify-self: start; width: min(100%, 27rem); max-height: none; }
 	.square:not(.preview):has(#back:not([hidden])) { padding-bottom: 0; }
 	.square:not(.preview):has(#back:not([hidden])) #art { margin-bottom: 3rem; }
 }

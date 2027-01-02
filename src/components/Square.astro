@@ -27,7 +27,7 @@ const notes = posts.toSorted((a, b) => a.data.date.localeCompare(b.data.date) ||
 ---
 
 {notes.length > 0 && (
-	<div class:list={['square', { preview }]}>
+	<div class:list={['square', { preview, frame: !preview }]}>
 		<div id="art" data-preview={preview || undefined} role="group" aria-label="平方，选择方格查看笔记" data-notes={JSON.stringify(notes)}>
 			<div id="field"></div>
 			<div id="outliers" hidden></div>

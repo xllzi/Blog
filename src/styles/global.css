@@ -25,6 +25,7 @@
 }
 
 body {
+	container: site / inline-size;
 	margin: 0;
 	padding-block: 6px 4rem;
 	background-color: var(--paper);
@@ -43,12 +44,11 @@ main {
 	margin-inline: auto;
 }
 
-/* The masthead and the note use the same outer columns. */
-body:has(.outline) {
-	container: note / inline-size;
+main:has(.outline) {
+	container-name: note;
 }
 
-@container note (min-width: 84rem) {
+@container site (min-width: 84rem) {
 	.frame {
 		width: clamp(80rem, 100% - 2 * var(--edge), 96rem);
 	}
