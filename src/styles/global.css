@@ -5,7 +5,6 @@
 	--copy: #242424;
 	--muted: #656568;
 	--code: #f5f5f5;
-	--blue: #002fa7;
 	--edge: clamp(20px, 6vw, 64px);
 }
 
@@ -16,7 +15,6 @@
 		--copy: #ddd;
 		--muted: #b9b9bd;
 		--code: #222;
-		--blue: #7096ff;
 	}
 }
 

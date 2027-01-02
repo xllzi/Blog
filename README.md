@@ -1,6 +1,6 @@
 # xllzi 的个人博客
 
-Astro 静态博客。首页按年份列出文章，蓝色曲线叠出的几何图形随真实时间演化。布局、配色和动效约定见 [DESIGN.md](./DESIGN.md)。
+Astro 静态博客。首页展示由笔记引用关系生成的「平方」，「文章」页按年份列出文章。布局、配色和动效约定见 [DESIGN.md](./DESIGN.md)。
 
 ## 写文章
 
@@ -85,7 +85,7 @@ flowchart LR
 
 ## 本地开发
 
-「平方」封面原型的算法、取舍和复现入口见 [ADR 0001 · 按引用关系递归聚类](./docs/adr/0001-square-generative-cover.md)。
+首页「平方」的算法、取舍和复现入口见 [ADR 0001 · 按引用关系递归聚类](./docs/adr/0001-square-generative-cover.md)。
 
 使用 Node.js 22.23.4 或更高版本。在仓库根目录安装依赖并启动后台服务。
 

@@ -1,29 +1,13 @@
 ---
 // 「平方」交互开发页，不进入正式构建。
 import { getCollection } from 'astro:content';
-import { noteHeadings } from '../../lib/note-headings.mjs';
-import '../../styles/square-prototype.css';
+import Square from '../../components/Square.astro';
 
 export function getStaticPaths() {
 	return import.meta.env.DEV ? [{ params: { name: 'cover' } }] : [];
 }
 
 const posts = await getCollection('posts');
-const notes = posts.sort((a,b) => a.data.date.localeCompare(b.data.date) || a.id.localeCompare(b.id))
-	.map(({id, data, body}) => {
-		const html = data.kind === 'notebook' ? data.html : body ?? '';
-		const headings = noteHeadings(html);
-		const parts = html.split(/(?=<h[2-6]\b)/);
-		let sectionIndex = 0;
-		const links = [];
-		for (const part of parts) {
-			const heading = /^<h[2-6]\b/.test(part) ? headings[sectionIndex++] : undefined;
-			for (const m of part.matchAll(/<a\b[^>]*href="\/posts\/([^"#?]+?)\/?(?:#([^"]*))?"[^>]*>(.*?)<\/a>/gs)) {
-				links.push({target: m[1], anchor: m[2] ?? '', label: m[3].replace(/<[^>]*>/g, ''), from: heading?.id ?? ''});
-			}
-		}
-		return { id, title: data.title, sections: headings.map(h => h.id), links };
-	});
 ---
 <!doctype html>
 <html lang="zh-CN">
@@ -35,15 +19,20 @@ const notes = posts.sort((a,b) => a.data.date.localeCompare(b.data.date) || a.id
 	</head>
 	<body>
 		<main>
-			<div id="art" role="group" aria-label="平方，选择方格查看笔记" data-notes={JSON.stringify(notes)}>
-				<div id="field"></div>
-				<div id="outliers" hidden></div>
-				<button id="back" hidden>返回</button>
-			</div>
-			<aside id="inspect" aria-label="笔记与引用" hidden></aside>
+			<Square posts={posts} preview />
 		</main>
-		<script>
-			import '../../scripts/square-prototype.js';
-		</script>
 	</body>
 </html>
+
+<style>
+	body {
+		margin: 0;
+		color: #26231f;
+		background: white;
+		font: 15px/1.6 "Helvetica Neue", Arial, "Source Han Sans SC", "Noto Sans CJK SC", sans-serif;
+	}
+
+	:global(astro-dev-toolbar) {
+		display: none;
+	}
+</style>

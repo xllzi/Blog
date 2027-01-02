@@ -1,5 +1,4 @@
 // 仅供开发页按 ?n=100 预览。未指定篇数时只使用真实文章。
-import { mountSquare } from './square/view.js';
 import { random } from './square/pen.js';
 
 function sample(real, n) {
@@ -18,10 +17,7 @@ function sample(real, n) {
 	return all;
 }
 
-const art = document.getElementById('art');
-const real = JSON.parse(art.dataset.notes);
-const n = Number(new URLSearchParams(location.search).get('n'));
-if (real.length) {
-	const preview = Number.isInteger(n) && n > 0 && n <= 1000;
-	mountSquare(art, preview ? sample(real, n) : real);
+export function previewNotes(real) {
+	const n = Number(new URLSearchParams(location.search).get('n'));
+	return Number.isInteger(n) && n > 0 && n <= 1000 ? sample(real, n) : real;
 }

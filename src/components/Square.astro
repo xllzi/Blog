@@ -1,0 +1,53 @@
+---
+import type { CollectionEntry } from 'astro:content';
+import { noteHeadings } from '../lib/note-headings.mjs';
+import '../styles/square.css';
+
+interface Props {
+	posts: CollectionEntry<'posts'>[];
+	preview?: boolean;
+}
+
+const { posts, preview = false } = Astro.props;
+const notes = posts.toSorted((a, b) => a.data.date.localeCompare(b.data.date) || a.id.localeCompare(b.id))
+	.map(({id, data, rendered, body}) => {
+		const html = data.kind === 'notebook' ? data.html : rendered?.html ?? body ?? '';
+		const headings = noteHeadings(html);
+		const parts = html.split(/(?=<h[2-6]\b)/);
+		let sectionIndex = 0;
+		const links = [];
+		for (const part of parts) {
+			const heading = /^<h[2-6]\b/.test(part) ? headings[sectionIndex++] : undefined;
+			for (const m of part.matchAll(/<a\b[^>]*href="\/posts\/([^"#?]+?)\/?(?:#([^"]*))?"[^>]*>(.*?)<\/a>/gs)) {
+				links.push({target: m[1], anchor: m[2] ?? '', label: m[3].replace(/<[^>]*>/g, ''), from: heading?.id ?? ''});
+			}
+		}
+		return { id, title: data.title, sections: headings.map(h => h.id), links };
+	});
+---
+
+{notes.length > 0 && (
+	<div class:list={['square', { preview }]}>
+		<div id="art" data-preview={preview || undefined} role="group" aria-label="平方，选择方格查看笔记" data-notes={JSON.stringify(notes)}>
+			<div id="field"></div>
+			<div id="outliers" hidden></div>
+			<button id="back" hidden>返回</button>
+		</div>
+		<aside id="inspect" aria-label="笔记与引用" hidden></aside>
+	</div>
+)}
+
+<script>
+	import { mountSquare } from '../scripts/square/view.js';
+
+	const art = document.querySelector<HTMLElement>('.square #art');
+	if (art?.dataset.notes) {
+		const notes = JSON.parse(art.dataset.notes);
+		if (import.meta.env.DEV && art.hasAttribute('data-preview')) {
+			const { previewNotes } = await import('../scripts/square-prototype.js');
+			mountSquare(art, previewNotes(notes));
+		} else {
+			mountSquare(art, notes);
+		}
+	}
+</script>

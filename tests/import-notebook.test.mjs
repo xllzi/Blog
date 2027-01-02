@@ -345,7 +345,12 @@ $$
 	const build = run('node_modules/.bin/astro', 'build');
 	assert.equal(build.status, 0, build.stderr);
 	const page = path => readFileSync(join(root, 'dist', path, 'index.html'), 'utf8');
-	assert.match(page(''), /href="\/posts\/article\/"/);
+	assert.match(page(''), /id="art"/);
+	assert.match(page(''), /href="\/posts\/"[^>]*>文章<\/a>/);
+	assert.doesNotMatch(page(''), /href="\/posts\/article\/"/);
+	assert.match(page('posts'), /href="\/posts\/article\/"/);
+	assert.doesNotMatch(page('posts'), /id="art"/);
+	assert.match(page('posts/article'), /href="\/posts\/"[^>]*>返回目录<\/a>/);
 	assert.match(page('posts/article'), /更新成功/);
 	assert.match(page('posts/legacy'), /href="#old"/);
 	assert.match(page('posts/legacy'), /data-variant="notebook"/);

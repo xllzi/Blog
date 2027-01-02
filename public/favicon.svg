@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none">
   <style>
-    path { fill: #090909 }
-    @media (prefers-color-scheme: dark) { path { fill: #f4f4f4 } }
+    rect { stroke: #090909 }
+    @media (prefers-color-scheme: dark) { rect { stroke: #f4f4f4 } }
   </style>
-  <path fill-rule="evenodd" d="M14 3h4l13 25H1z M16 10l-6.5 13h13z"/>
+  <rect x="1.5" y="1.5" width="13" height="13" stroke-width="1"/>
 </svg>

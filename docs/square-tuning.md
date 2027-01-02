@@ -54,7 +54,7 @@
 
 ## 3. 方框、布局与笔迹
 
-见 [`bands`、`side`、`logFrames`](../src/scripts/square/cut.js)、[`mountSquare`、`rimSlots`](../src/scripts/square/view.js)、[`ring`](../src/scripts/square/pen.js) 和 [原型样式](../src/styles/square-prototype.css)。格内采用 100×100 坐标，中心为 (50, 50)，线宽使用屏幕像素。
+见 [`bands`、`side`、`logFrames`](../src/scripts/square/cut.js)、[`mountSquare`、`rimSlots`](../src/scripts/square/view.js)、[`ring`](../src/scripts/square/pen.js) 和 [作品样式](../src/styles/square.css)。格内采用 100×100 坐标，中心为 (50, 50)，线宽使用屏幕像素。
 
 | 参数 | 当前值或公式 |
 | --- | --- |
