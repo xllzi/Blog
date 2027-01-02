@@ -187,15 +187,17 @@ path.dim { opacity: .08; }
 #field.outside { overflow: clip; cursor: grab; touch-action: none; }
 #field.outside:active { cursor: grabbing; }
 .island { position: absolute; transform: translate(-50%,-50%); cursor: zoom-in; }
-.island svg,.address svg,.frame-ink svg,#trace svg { width: 100%; height: 100%; display: block; }
+.island svg,.address svg,.frame-ink svg { width: 100%; height: 100%; display: block; }
 .island:hover,.address.active { color: var(--red); }
 #field.inside {
 	inset: 7%;
 	display: grid;
 	grid-template: repeat(var(--order),1fr) / repeat(var(--order),1fr);
 }
-.frame-ink,#trace { position: absolute; pointer-events: none; inset: -8%; }
-#trace { color: var(--red); inset: 0; }
+.frame-ink { position: absolute; pointer-events: none; inset: -8%; }
+#atlas-level { margin: 0 auto 0 20px; color: var(--grey); font-size: 13px; }
+#atlas-controls button:disabled { color: var(--grey); opacity: .55; cursor: default; }
+.reading .address:not(.active,.related) { opacity: .18; }
 .address { position: relative; min-width: 0; min-height: 0; }
 .address svg { position: absolute; inset: 0; }
 .address span {
@@ -231,5 +233,7 @@ path.dim { opacity: .08; }
 	#atlas-controls { gap: 6px; }
 	#atlas-controls button { padding: 0 5px; }
 	.address span { font-size: 10px; }
+	#atlas-level { margin-left: 12px; font-size: 12px; }
+	[data-variant=D] .tools { gap: 12px; }
 }
 .island.connected { color: #bc654d; }

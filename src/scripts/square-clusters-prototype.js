@@ -48,6 +48,10 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 	atlas.innerHTML = '<div id="field"></div><div id="atlas-controls"></div>';
 	$('art').append(atlas);
 	const field = $('field'), tools = $('atlas-controls');
+	const level = document.createElement('span');
+	level.id='atlas-level';
+	level.setAttribute('role','status');
+	$('prototype').querySelector('h1').after(level);
 	const history = [];
 	const neighbors = new Map(clusters.map(c=>[c,new Set()]));
 	for (const n of notes) for (const l of n.links) {
@@ -71,7 +75,7 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 		if (stepAt(full.span)===step) break;
 		step*=3;
 	} while (true);
-	let camera=full.span<=5.2 ? {...full} : {x:0,y:0,span:5};
+	let camera={...full};
 	// An address never changes when a cluster acquires another member.
 	const symbols=new Map();
 	for (const c of clusters) {
@@ -87,7 +91,7 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 	let selected = null;
 	const status = () => `${clusters.length} 簇 · ${current?.members.length??notes.length} 篇入画`;
 	caption('一个方框，一簇笔记','拖动画面，点方框进入引用矩阵。', status(),
-		'按发表顺序加入。每条来往引用算一票，票最多的簇优先。无票另起一簇，满五篇就在附近另起一簇。每圈一篇，小节越多越靠外，重叠时取最近空位。悬停看跨簇引用，拖动平移，滚轮缩放。远看时每 3 × 3 格合成一个方框，放大后逐层展开。进入簇后，对角线是笔记，行是出处，列是去处。开口表示有未发表的链接。',
+		'按发表顺序加入。每条来往引用算一票，票最多的簇优先。无票另起一簇，满五篇就在附近另起一簇。每圈一篇，小节越多越靠外，重叠时取最近空位。悬停看跨簇引用，拖动平移，滚轮缩放。远景只把相邻的 3 × 3 格收进同一个区域。中景一格一簇。簇内矩阵的对角线是笔记，行是出处，列是去处。开口表示有未发表的链接。',
 		[[ring('a',48),'一篇'],[ring('b',80)+ring('a',48)+ring('c',16),'三篇'],[ring('d',84)+ring('e',76),'多簇']]);
 	const button = (parent,text,title,fn) => {
 		const b=document.createElement('button');
@@ -146,9 +150,9 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 		field.replaceChildren();
 		tools.replaceChildren();
 		if (history.length) button(tools,'↖ 返回','返回上一视图',back);
-		if (clusters.length>1) button(tools,'全览','显示全部簇',()=>{
+		button(tools,'全览','显示全部簇',()=>{
 			save(); reset(); current=null; camera={...full}; render();
-		});
+		}).id='atlas-home';
 		if (!current) {
 			button(tools,'−','缩小画面',()=>scale(1.45));
 			button(tools,'＋','放大画面',()=>scale(1/1.45));
@@ -171,6 +175,9 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 		camera.x=Math.max(left,Math.min(right,camera.x));
 		camera.y=Math.max(top,Math.min(bottom,camera.y));
 		const step=stepAt(camera.span);
+		const far=step>1;
+		level.textContent=step>3 ? '远景 · 大区域' : far ? '远景 · 小区域' : '中景 · 笔记簇';
+		$('atlas-home').disabled=camera.span===full.span && camera.x===full.x && camera.y===full.y;
 		const groups=new Map();
 		for (const c of clusters) {
 			const x=Math.round(c.x/step)*step, y=Math.round(c.y/step)*step;
@@ -184,12 +191,12 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 		for (const {x,y,list} of groups.values()) {
 			const u=50+(x-camera.x)*unit, v=50+(y-camera.y)*unit;
 			const size=unit*step;
-			if (u < -size/2 || u>100+size/2 || v < -size/2 || v>100+size/2) continue;
-			const c=list[0], multi=list.length>1;
+			if (2*Math.max(Math.abs(x-camera.x),Math.abs(y-camera.y)) >= camera.span+step) continue;
+			const c=list[0];
 			const count=list.reduce((sum,item)=>sum+item.members.length,0);
-			const label=multi ? `${list.length} 簇 · ${count} 篇` : `簇 ${c.i} · ${count} 篇`;
+			const label=far ? `${list.length} 簇 · ${count} 篇` : `簇 ${c.i} · ${count} 篇`;
 			const b=button(field,'',label,()=>{
-				if (!multi) visit(c);
+				if (!far) visit(c);
 				else {
 					save(); reset();
 					camera={x,y,span:step};
@@ -206,7 +213,7 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 			Object.assign(b.style,{left:u+'%',top:v+'%',width:size+'%',height:size+'%'});
 			const density=Math.min(1,count/(2*step*step));
 			const outer=42+44*density;
-			const rings=multi ? [outer,outer-8,...[16,32,48].filter(s=>s<outer-16)] : symbols.get(c);
+			const rings=far ? [outer,outer-8,...[16,32,48].filter(s=>s<outer-16)] : symbols.get(c);
 			b.innerHTML=svg(rings.map((s,i)=>ring(c.i+'-cluster-'+i,s)).join(''));
 			for (const item of list) visible.set(item,b);
 			b.onfocus=b.onpointerenter=()=>{
@@ -221,9 +228,9 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 				$('title').textContent=overview;
 			};
 		}
-		const overview=step>1 ? '远景 · 每格最多 '+step**2+' 簇' : '一组方框，一簇笔记';
+		const overview=far ? '一格是一个区域，最多容纳 '+step**2+' 簇' : '一格是一簇，一圈是一篇';
 		$('title').textContent=overview;
-		$('hint').textContent=step>1 ? '点双框逐层展开，或滚轮放大。' : '拖动画面，点方框进入引用矩阵。';
+		$('hint').textContent=far ? (step>3 ? '点方框，展开这个区域里的小区域。' : '点方框，展开这个区域里的笔记簇。') : '点一簇，查看簇内笔记如何互相引用。';
 		$('stats').textContent=`${clusters.length} 簇 · ${Math.round(full.span/camera.span*100)}%`;
 	}
 	let drag, moved=false;
@@ -249,11 +256,10 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 		scale(Math.exp(Math.sign(e.deltaY)*.14),(e.clientX-box.left)/box.width-.5,(e.clientY-box.top)/box.height-.5);
 	};
 
-	// A directed edge is read by starting on the diagonal, moving along the
-	// source row, then following the target column back to the diagonal.
 	function matrix() {
 		const m=current.members;
 		field.style.setProperty('--order',m.length);
+		level.textContent='近景 · 引用矩阵';
 		$('title').textContent=`簇 ${current.i} · ${m.length} 篇`;
 		$('stats').textContent=status();
 		const border=document.createElement('div');
@@ -291,9 +297,6 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 				b.onpointerleave=b.onblur=()=>highlight();
 			}
 		}
-		const trace=document.createElement('div');
-		trace.id='trace';
-		field.append(trace);
 		highlight();
 		if (selected) detail(...selected);
 	}
@@ -301,8 +304,7 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 		if (!current) return;
 		const m=current.members;
 		for (const b of field.querySelectorAll('.address')) b.classList.remove('active','related');
-		const trace=$('trace');
-		trace.replaceChildren();
+		field.classList.toggle('reading',!!pair);
 		if (!pair) {
 			$('hint').textContent='点对角线看笔记，点其余格看谁引用了谁。';
 			return;
@@ -322,16 +324,12 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 		const has=a.links.some(l=>l.target===b.id);
 		at(r,r).classList.add('related');
 		at(c,c).classList.add('related');
-		const pos=i=>(i+.5)*100/m.length;
-		const x=pos(r),y=pos(c),dir=Math.sign(y-x);
-		const end=y-dir*42/m.length;
-		trace.innerHTML=svg(`<path d="M${x+dir*42/m.length} ${x} H${y} V${end}" stroke="currentColor" stroke-dasharray="3 4" vector-effect="non-scaling-stroke"/><path d="M${y-1} ${end-2*dir}l1 ${dir*2}l1 ${-dir*2}" stroke="currentColor" vector-effect="non-scaling-stroke"/>`);
-		$('hint').textContent=`${r+1} ${has?'引用了':'没有引用'} ${c+1}　·　行是出处，列是去处`;
+		$('hint').textContent=`第 ${r+1} 篇${has?'引用了':'没有引用'}第 ${c+1} 篇`;
 	}
 	function detail(r,c) {
 		const m=current.members, a=m[r], b=m[c];
 		const row=r===c, refs=a.links.filter(l=>l.target===b.id);
-		panel(`<small>簇 ${current.i}　·　${row?'第 '+(r+1)+' 篇':(r+1)+' 行 → '+(c+1)+' 列'}</small>
+		panel(`<small>簇 ${current.i}　·　${row?'第 '+(r+1)+' 篇':(r+1)+' 行 · '+(c+1)+' 列'}</small>
 			<h2>${r+1}　${link(a)}</h2>`+
 			(row ? `<p>${a.date} · ${a.sections.length} 节 · ${a.links.length} 条引用</p>` :
 			`<p>${refs.length?'引用了':'没有引用'}</p><h2>${c+1}　${link(b)}</h2>`));

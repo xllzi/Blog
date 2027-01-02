@@ -316,6 +316,7 @@ function draw() {
 	$('timeline').hidden = true;
 	$('art').querySelector('.matrix')?.remove();
 	$('atlas')?.remove();
+	$('atlas-level')?.remove();
 	$('minus').disabled = count === 1;
 	$('plus').disabled = count === limit;
 	$('current').textContent = variant + '　' + names[variant];
