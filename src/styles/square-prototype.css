@@ -244,3 +244,20 @@ path.dim { opacity: .08; }
 	#atlas-controls { gap: 3px; }
 	#atlas-controls button { white-space: nowrap; font-size: 12px; padding: 0 3px; }
 }
+
+/* Peripheral groups have no incoming or outgoing cross-group links. */
+#outliers {
+	position: absolute;
+	inset: 0;
+	display: grid;
+	grid-template: repeat(var(--side), 1fr) / repeat(var(--side), 1fr);
+	pointer-events: none;
+}
+#outliers button { min-width: 0; min-height: 0; pointer-events: auto; }
+#outliers svg { display: block; width: 100%; height: 100%; }
+.pure #outliers button { pointer-events: none; }
+#field.reading ~ #outliers { opacity: .2; }
+@media (max-width: 420px) {
+	#atlas-controls:has(button:nth-child(6)) { gap: 3px; width: calc(100% + 28px); left: -14px; }
+	#atlas-controls:has(button:nth-child(6)) button { padding-inline: 4px; white-space: nowrap; }
+}

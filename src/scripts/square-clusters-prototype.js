@@ -1,6 +1,32 @@
 import { clusterNotes } from './square-hierarchy-prototype.js';
 export { clusterNotes };
 
+// 外围只挪走顶层入度、出度都为零的组。保留原始下标，矩阵格仍取原来的引用列表。
+function splitAxes(top) {
+	const center=[], rim=[], linked=new Set();
+	top.refs?.forEach((row,i)=>row.forEach((refs,j)=>{
+		if (i!==j && refs.length) { linked.add(i); linked.add(j); }
+	}));
+	top.children?.forEach((_,i)=>(linked.has(i)?center:rim).push(i));
+	return {center,rim};
+}
+
+// 在方阵四周逐圈留出格位。按周长均匀取样，给空白留出空间。
+function rimSlots(count) {
+	const layers=Math.max(1,Math.round(Math.sqrt(count/24)));
+	const side=Math.max(2*layers+6,Math.ceil(count/(3.2*layers))+layers);
+	const slots=[];
+	for (let d=0;d<layers;d++) {
+		const hi=side-1-d;
+		for (let i=d;i<hi;i++) slots.push([i,d]);
+		for (let i=d;i<hi;i++) slots.push([hi,i]);
+		for (let i=hi;i>d;i--) slots.push([i,hi]);
+		for (let i=hi;i>d;i--) slots.push([d,i]);
+	}
+	const points=Array.from({length:count},(_,i)=>slots[Math.floor((i+.5)*slots.length/count)]);
+	return {points,side,layers};
+}
+
 export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clearSelection}) {
 	const {places,incoming,roots,top,levels} = clusterNotes(notes);
 	const $ = id => document.getElementById(id);
@@ -15,11 +41,16 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 	$('prototype').querySelector('h1').after(level);
 	const history = [];
 	const large=roots.length>5;
-	let mode='weighted', start=0;
+	const {center,rim}=splitAxes(top);
+	const modes=large ? [['weighted','按篇数'],['equal','等宽'],['window','局部']] : [['equal','等宽']];
+	if (rim.length) modes.unshift(['rim','外围']);
+	const layout=new URLSearchParams(location.search).get('layout');
+	let mode=modes.some(([id])=>id===layout) ? layout : modes[0][0], start=0;
 	const name=c=>c.children?'分组 '+c.i:'簇 '+c.i;
 	let current=top, selected=null;
+	const around=()=>current===top && mode==='rim';
 	caption('引用矩阵','', '',
-		'每篇加入来往引用最多的簇。无引用或该簇已满时另起一簇。再按簇间双向引用数除以双方对外引用量的几何平均数，从高到低合并，每组最多五项。逐层重复，在下一次合并会消掉全部跨组引用前停下。顶层每组各占一行一列，默认把 75% 的宽度按篇数分配，其余平均分配。可切换等宽，或沿对角线放大五组。对角线可展开，行是出处，列是去处。开口表示有尚未发表的链接。',
+		'每篇加入来往引用最多的簇。无引用或该簇已满时另起一簇。再按簇间双向引用数除以双方对外引用量的几何平均数，从高到低合并，每组最多五项。逐层重复，在下一次合并会消掉全部跨组引用前停下。外围每格代表一个没有跨组引用的组，方框大小随组内小节数变化。中央显示其余组的引用矩阵。对角线可展开，行是出处，列是去处。开口表示有尚未发表的链接。',
 		[[ring('a',78)+ring('b',60)+ring('c',42),'子簇'],[ring('d',26),'少量引用'],[ring('e',58)+ring('f',30),'较多引用']]);
 	$('method').append(document.createElement('br'),'各轮簇数　'+levels.join(' → '));
 	const button = (parent,text,title,fn) => {
@@ -88,15 +119,24 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 		if (current!==top) {
 			if (current.parent!==top) button(tools,'上层','查看父级矩阵',()=>visit(current.parent));
 			button(tools,'全览','显示顶层矩阵',()=>visit(top));
-		} else if (large) {
-			for (const [id,label] of [['weighted','按篇数'],['equal','等宽'],['window','局部']]) {
-				const b=button(tools,label,label,()=>{reset(); mode=id; render();});
+		} else if (modes.length>1) {
+			for (const [id,label] of modes) {
+				const b=button(tools,label,label,()=>{
+					reset();
+					mode=id;
+					const url=new URL(location.href);
+					url.searchParams.set('layout',mode);
+					window.history.replaceState(null,'',url);
+					render();
+				});
 				b.setAttribute('aria-pressed',mode===id);
 			}
 		}
 		button(tools,'最新','定位最新一篇',()=>visit(places.get(notes.at(-1).id),notes.at(-1)));
 		button(tools,'找笔记','查找并定位笔记',locate);
 		field.className='inside';
+		field.style.removeProperty('inset');
+		$('outliers')?.remove();
 		$('slice')?.remove();
 		if (current===top && large && mode==='window') {
 			const range=document.createElement('input');
@@ -143,6 +183,29 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 	};
 	field.onpointerup=field.onpointercancel=field.onpointerleave=()=>{drag=null;};
 
+	function drawRim() {
+		const {points,side,layers}=rimSlots(rim.length);
+		const outer=document.createElement('div');
+		outer.id='outliers';
+		outer.style.setProperty('--side',side);
+		field.style.inset=(100*(layers+.55)/side+3)+'%';
+		const title=$('title').textContent;
+		for (const [i,index] of rim.entries()) {
+			const c=roots[index], count=c.members.length;
+			const label=`外围 · 第 ${index+1} 组 · ${count} 篇`;
+			const b=button(outer,'',label,()=>visit(c));
+			const [x,y]=points[i];
+			b.style.gridArea=(y+1)+' / '+(x+1);
+			b.dataset.group=index;
+			const sections=c.members.reduce((sum,n)=>sum+n.sections.length,0);
+			const size=Math.min(78,18+4*sections);
+			b.innerHTML=svg(ring('rim'+c.i,size,{width:1.1}));
+			b.onfocus=b.onpointerenter=()=>{ $('title').textContent=label; };
+			b.onblur=b.onpointerleave=()=>{ if (outer.isConnected) $('title').textContent=title; };
+		}
+		atlas.insertBefore(outer,tools);
+	}
+
 	function matrix() {
 		const branch=current.children;
 		const items=branch??current.members;
@@ -150,7 +213,8 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 		const local=outer && large && mode==='window';
 		const first=local?start:0, end=local?start+5:items.length;
 		const weighted=outer && large && mode==='weighted';
-		const weights=items.slice(first,end).map(c=>weighted ? .75*c.members.length/notes.length+.25/items.length : 1/(end-first));
+		const axes=around()?center:Array.from({length:end-first},(_,i)=>i+first);
+		const weights=axes.map(i=>weighted ? .75*items[i].members.length/notes.length+.25/items.length : 1/axes.length);
 		const tracks=weights.map(w=>w+'fr').join(' ');
 		field.style.gridTemplateColumns=tracks;
 		field.style.gridTemplateRows=tracks;
@@ -165,20 +229,27 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 		} else {
 			$('stats').textContent='簇 '+current.i+' · '+items.length+' 篇';
 		}
+		if (around()) {
+			level.textContent='外围 · '+(axes.length ? axes.length+' × '+axes.length : '独立组');
+			$('title').textContent='矩阵 '+axes.length+' 组 · 外围 '+rim.length+' 组';
+			drawRim();
+			if (!axes.length) { highlight(); return; }
+		}
 		const border=document.createElement('div');
 		border.className='frame-ink';
 		border.innerHTML=svg(ring('border'+current.i,96,{width:1}));
 		field.append(border);
 		const px=field.clientWidth;
-		for (let r=first;r<end;r++) {
-			const source=items[r];
+		const position=new Map(axes.map((i,k)=>[i,k]));
+		for (const r of axes) {
+			const source=items[r], y=position.get(r);
 			// 完整大矩阵只绘制对角线和非空格，空白仍保留实际的行列位置。
 			const columns=outer && large && !local ?
 				[r,...Object.keys(current.refs[r]).map(Number)].sort((a,b)=>a-b) :
-				Array.from({length:end-first},(_,i)=>i+first);
+				axes;
 			for (const col of columns) {
-				const dest=items[col];
-				const cellPx=Math.min(weights[r-first],weights[col-first])*px;
+				const dest=items[col], x=position.get(col);
+				const cellPx=Math.min(weights[y],weights[x])*px;
 				const self=r===col;
 				const refs=refCount(r,col);
 				const key=branch ? 'group'+source.i+':'+dest.i : source.id+':'+dest.id;
@@ -199,16 +270,16 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 				}
 				if (drawing && cellPx<14) drawing=ring(key,cellPx<6?48:70,{width:Math.min(1,cellPx*.45)});
 				const b=button(field,'',label,()=>{
-					if (self && outer && large && !local && cellPx<28) {
+					if (self && outer && large && !local && !around() && cellPx<28) {
 						save(); reset(); mode='window';
 						start=Math.max(0,Math.min(r-2,items.length-5)); render();
 						return;
 					}
 					if (branch && self) {
-						const pos=(weights.slice(0,r-first).reduce((sum,v)=>sum+v,0)+weights[r-first]/2)*100;
+						const pos=(weights.slice(0,y).reduce((sum,v)=>sum+v,0)+weights[y]/2)*100;
 						visit(source);
 						if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-							field.animate([{transform:`translate(${pos-50}%,${pos-50}%) scale(${weights[r-first]})`,opacity:.3},
+							field.animate([{transform:`translate(${pos-50}%,${pos-50}%) scale(${weights[y]})`,opacity:.3},
 								{transform:'none',opacity:1}],{duration:260,easing:'ease-out'});
 						}
 						return;
@@ -219,7 +290,7 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 					detail(r,col);
 				});
 				b.className='address';
-				b.style.gridArea=(r-first+1)+' / '+(col-first+1);
+				b.style.gridArea=(y+1)+' / '+(x+1);
 				b.dataset.row=r;
 				b.dataset.col=col;
 				b.removeAttribute('title');
@@ -243,7 +314,8 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 		for (const b of field.querySelectorAll('.address')) b.classList.remove('active','related');
 		field.classList.toggle('reading',!!pair);
 		if (!pair) {
-			if ($('slice')) $('hint').textContent='拖动滑杆或滚轮，沿对角线查看相邻五组。';
+			if (around()) $('hint').textContent='外围每格一组，没有跨组引用。点按可展开。';
+			else if ($('slice')) $('hint').textContent='拖动滑杆或滚轮，沿对角线查看相邻五组。';
 			else if (current===top && large) $('hint').textContent='点对角线进入分组。小格可点按放大。';
 			else $('hint').textContent=branch?'点对角线进入子簇，点其余格追溯原文。':'点对角线看笔记，点其余格看谁引用了谁。';
 			return;
