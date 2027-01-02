@@ -1,5 +1,5 @@
 import { clusterNotes } from './square-hierarchy-prototype.js';
-import { chooseCut, bands, side } from './square-cuts-prototype.js';
+import { chooseCut, bands, side, logFrames } from './square-cuts-prototype.js';
 export { clusterNotes };
 
 // 外围只挪走顶层入度、出度都为零的组。保留原始下标，矩阵格仍取原来的引用列表。
@@ -43,30 +43,34 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 	const history = [];
 	const large=roots.length>5;
 	const {center,rim}=splitAxes(top);
-	const cut=chooseCut(center.map(i=>roots[i]));
+	const central=center.map(i=>roots[i]);
+	const cut=chooseCut(central);
+	const logCut=chooseCut(central,true);
 	const modes=large ? [['weighted','按篇数'],['equal','等宽'],['window','局部']] : [['equal','等宽']];
 	if (rim.length) modes.unshift(['rim','外围']);
-	if (cut) modes.unshift(['adaptive','自适应']);
+	if (cut) modes.unshift(['adaptive','自适应'],['log2','log₂']);
 	const layout=new URLSearchParams(location.search).get('layout');
 	let mode=modes.some(([id])=>id===layout) ? layout : modes[0][0], start=0;
 	const name=c=>c.children?'分组 '+c.i:'簇 '+c.i;
-	const home=()=>mode==='adaptive'?cut:top;
+	const home=()=>mode==='adaptive'?cut:mode==='log2'?logCut:top;
+	const frames=n=>mode==='log2'?logFrames(n):n;
+	const circleLabel=i=>'<small>从外向内 · 第 '+frames(i+1)+' 圈'+(mode==='log2'?' · 引用 '+(i+1):'')+'</small>';
 	let current=home(), selected=null;
 	const around=()=>current===top && mode==='rim';
 	caption('引用矩阵','', '',
-		'行引用列，非对角格从外到内一框一条，点按可查原文。对角线是组或笔记，开口表示目标缺失。外围组只有内部引用或没有引用。每篇加入来往引用最多的簇，无联系或已满则新建。上层按归一化的双向引用强度合并，每组最多五项。',
+		'行引用列。非对角格通常一框一条。log₂ 模式每翻倍加一圈，从外到内依次收录第 1、2–3、4–7、8–15… 条，点按可逐条查看。对角线是组或笔记，开口表示目标缺失。外围组只有内部引用或没有引用。每篇加入来往引用最多的簇，无联系或已满则新建。上层按归一化的双向引用强度合并，每组最多五项。',
 		[[ring('a',78)+ring('b',60)+ring('c',42),'对角入口'],[ring('d',52),'一条引用'],[ring('e',68)+ring('f',16),'两条引用']]);
 	if (cut) {
 		const pct=x=>(100*x).toFixed(1)+'%';
-		const summary=({axes,density,peak,offset,imbalance,contrast})=>
-			`${axes.length} 阶 · 占用 ${pct(density)} · 最多 ${peak} 圈 · 重心偏移 ${pct(offset)} · 象限差 ${pct(imbalance)} · 邻格差 ${pct(contrast)}`;
+		const summary=({axes,density,peak,offset,imbalance,contrast,links,frames})=>
+			`${axes.length} 阶 · ${links} 条引用画 ${frames} 框 · 占用 ${pct(density)} · 最多 ${peak} 圈 · 重心偏移 ${pct(offset)} · 象限差 ${pct(imbalance)} · 邻格差 ${pct(contrast)}`;
 		const report=document.createElement('details');
 		const head=document.createElement('summary');
-		head.textContent='构图比较 · '+cut.tried+' 种切法';
+		head.textContent='构图比较 · 逐条与 log₂';
 		report.append(head);
-		for (const text of ['原层次　'+summary(cut.initial),'自适应　'+summary(cut.best),
-			'自适应允许分支停在不同深度，再交换同级分支的位置（本次 '+cut.swaps+' 次）。中央非对角占用暂取 55% 为目标。按线长估计墨量，兼顾圈距、重心与四象限均衡，允许邻格疏密有别。',
-			'中央各组篇数　'+cut.best.axes.map(c=>c.members.length).join(' · ')]) {
+		for (const text of ['原层次　'+summary(cut.initial),'自适应　'+summary(cut.best),'log₂　'+summary(logCut.best),
+			'两种自适应方案各自搜索切法，再交换同级分支的位置。中央非对角占用暂取 55% 为目标。按线长估计墨量，兼顾圈距、重心与四象限均衡，允许邻格疏密有别。',
+			...[cut,logCut].map((c,i)=>(i?'log₂':'逐条')+' · '+c.tried+' 种切法 · '+c.swaps+' 次换位。各组篇数　'+c.best.axes.map(a=>a.members.length).join(' · '))]) {
 			const p=document.createElement('p');
 			p.textContent=text;
 			report.append(p);
@@ -233,7 +237,7 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 	function matrix() {
 		const branch=current.children;
 		const items=branch??current.members;
-		const adaptive=current===cut;
+		const adaptive=current===cut || current===logCut;
 		const outer=current===home() && !!branch;
 		const local=outer && large && mode==='window';
 		const first=local?start:0, end=local?start+5:items.length;
@@ -255,14 +259,14 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 			$('stats').textContent='簇 '+current.i+' · '+items.length+' 篇';
 		}
 		if (around() || adaptive) {
-			level.textContent=(adaptive?'自适应':'外围')+' · '+(axes.length ? axes.length+' × '+axes.length : '独立组');
+			level.textContent=(current===logCut?'log₂':adaptive?'自适应':'外围')+' · '+(axes.length ? axes.length+' × '+axes.length : '独立组');
 			$('title').textContent='矩阵 '+axes.length+' 组 · 外围 '+rim.length+' 组';
 			if (rim.length) drawRim();
 			if (!axes.length) { highlight(); return; }
 		}
 		if (cut && (adaptive || around() || (outer && mode==='equal' && !rim.length))) {
-			const {density,peak,links}=adaptive?cut.best:cut.initial;
-			$('stats').textContent=links+' 条 · 占用 '+Math.round(density*100)+'% · 最多 '+peak+' 圈';
+			const {density,peak,links,frames:total}=adaptive?current.best:cut.initial;
+			$('stats').textContent=links+' 条'+(mode==='log2'?' / '+total+' 框':'')+' · 占用 '+Math.round(density*100)+'% · 最多 '+peak+' 圈';
 		}
 		const border=document.createElement('div');
 		border.className='frame-ink';
@@ -293,12 +297,18 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 						Math.min(5,1+Math.floor(Math.log2(Math.max(1,source.sections.length))));
 					for (let i=0;i<count;i++) drawing+=ring(key+i,78-i*14,{open:gap && i===0,width:Math.max(.45,Math.min(1.2,cellPx*.05))});
 				} else if (refs) {
-					const step=(side(refs)-16)/Math.max(1,refs-1);
+					const count=frames(refs);
+					const step=(side(count)-16)/Math.max(1,count-1);
 					const width=Math.max(.4,Math.min(1.2,cellPx*.065,step*cellPx*.0035));
-					for (const [i,entry] of entries.entries()) {
-						const {from,ref}=branch?entry:{from:source,ref:entry};
-						const id=from.id+'/'+from.links.indexOf(ref);
-						drawing+=ring(id,side(refs)-i*step,{width,reference:true});
+					for (let i=0;i<count;i++) {
+						// 第 1、2、4、8… 条引用开启新一圈，保留同圈内每条引用的 ID。
+						const first=mode==='log2'?2**i-1:i;
+						const end=mode==='log2'?2**(i+1)-1:i+1;
+						const ids=entries.slice(first,end).map(entry=>{
+							const {from,ref}=branch?entry:{from:source,ref:entry};
+							return from.id+'/'+from.links.indexOf(ref);
+						});
+						drawing+=ring(ids[0],side(count)-i*step,{width,references:ids});
 					}
 				}
 				const b=button(field,'',label,()=>{
@@ -346,7 +356,8 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 		for (const b of field.querySelectorAll('.address')) b.classList.remove('active','related');
 		field.classList.toggle('reading',!!pair);
 		if (!pair) {
-			if (current===cut) $('hint').textContent='分支按需展开。非对角格一框一条，点按查看出处。';
+			if (mode==='log2') $('hint').textContent='引用数每翻倍加一圈。点引用格看明细，点对角线展开。';
+			else if (current===cut) $('hint').textContent='分支按需展开。非对角格一框一条，点按查看出处。';
 			else if (around()) $('hint').textContent='外围每格一组，没有跨组引用。点按可展开。';
 			else if ($('slice')) $('hint').textContent='拖动滑杆或滚轮，沿对角线查看相邻五组。';
 			else if (current===top && large) $('hint').textContent='点对角线进入分组。小格可点按放大。';
@@ -366,8 +377,9 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 		}
 		at(r,r).classList.add('related');
 		at(c,c).classList.add('related');
-		$('hint').textContent=branch ? `第 ${r+1} 组引用第 ${c+1} 组 · ${refCount(r,c)} 条` :
-			`第 ${r+1} 篇${refCount(r,c)?'引用了':'没有引用'}第 ${c+1} 篇`;
+		const n=refCount(r,c), unit=branch?'组':'篇';
+		$('hint').textContent=`第 ${r+1} ${unit}${n?'引用':'未引用'}第 ${c+1} ${unit} · ${n} 条`+
+			(mode==='log2'?' / '+frames(n)+' 圈':'');
 	}
 	function detail(r,c) {
 		if (!current.children) return noteDetail(r,c);
@@ -393,7 +405,7 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 			const dest=places.get(ref.target).members.find(n=>n.id===ref.target);
 			const el=document.createElement('div');
 			el.className='entry';
-			el.innerHTML='<small>从外向内 · 第 '+(i+1)+' 圈</small>'+link(from,ref.from)+'<small>引用了</small>'+link(dest,ref.anchor);
+			el.innerHTML=circleLabel(i)+link(from,ref.from)+'<small>引用了</small>'+link(dest,ref.anchor);
 			info.append(el);
 			for (const [n,action] of [[from,'定位出处'],[dest,'定位去处']]) {
 				button(el,action+' · 簇 '+places.get(n.id).i,action+' '+n.title,()=>visit(places.get(n.id),n));
@@ -427,7 +439,7 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 			for (const [i,l] of refs.entries()) {
 				const el=document.createElement('div');
 				el.className='entry';
-				el.innerHTML='<small>从外向内 · 第 '+(i+1)+' 圈</small>'+link(a,l.from,l.label)+'<small>指向</small>'+link(b,l.anchor);
+				el.innerHTML=circleLabel(i)+link(a,l.from,l.label)+'<small>指向</small>'+link(b,l.anchor);
 				$('inspect').append(el);
 			}
 			route(b,'定位笔记');

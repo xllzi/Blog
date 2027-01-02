@@ -48,7 +48,7 @@ function sample(n) {
 }
 
 // A pen follows nearly straight sides. A fixed seed keeps each outline steady on replay.
-function ring(key, size, {x=50, y=50, opacity=1, open=false, width=1.2, reference=false} = {}) {
+function ring(key, size, {x=50, y=50, opacity=1, open=false, width=1.2, references} = {}) {
 	const rng = random(seed + '/' + key);
 	const wiggle = () => (rng() - .5) * jitter / 100;
 	x += wiggle() * 11;
@@ -61,7 +61,7 @@ function ring(key, size, {x=50, y=50, opacity=1, open=false, width=1.2, referenc
 		const p = corners[i], q = corners[(i+1)%4];
 		d += 'Q' + xy(p.map((v,j) => (v+q[j])/2 + wiggle()*2.8)) + ' ' + xy(q);
 	}
-	return `<path ${reference ? 'data-ref="'+esc(key)+'" ' : ''}d="${d + (open ? '' : 'Z')}" opacity="${opacity}" stroke="currentColor" stroke-width="${width}" vector-effect="non-scaling-stroke"/>`;
+	return `<path ${references ? 'data-ref="'+esc(references.join(' '))+'" ' : ''}d="${d + (open ? '' : 'Z')}" opacity="${opacity}" stroke="currentColor" stroke-width="${width}" vector-effect="non-scaling-stroke"/>`;
 }
 
 function link(note, anchor='', label=note.title) {

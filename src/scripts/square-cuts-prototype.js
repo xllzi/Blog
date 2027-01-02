@@ -1,20 +1,23 @@
 // D · 在同一棵树上比较不同深度的切法。只改变展示层，不改聚类和 parent。
 export const bands = n => Math.min(5,2+Math.floor(Math.log10(n)));
 export const side = count => 84-32/count;
+export const logFrames = n => n ? 1+Math.floor(Math.log2(n)) : 0;
 
 // 墨量用各圈边长之和估算，忽略统一线宽、抖动和外围。四象限按格子实际覆盖面积分摊。
-function evaluate(axes,counts) {
+function evaluate(axes,counts,compressed) {
 	const k=axes.length, quadrants=[0,0,0,0], ink=[];
-	let total=0, x=0, y=0, occupied=0, peak=0, crowded=0, links=0;
+	let total=0, x=0, y=0, occupied=0, peak=0, crowded=0, links=0, frames=0;
 	for (let i=0;i<k;i++) for (let j=0;j<k;j++) {
-		const n=counts[i*k+j];
+		const count=counts[i*k+j];
+		const n=compressed?logFrames(count):count;
 		let weight=0;
 		if (i===j) {
 			const b=bands(axes[i].members.length);
 			weight=b*(78-7*(b-1));
 		} else if (n) {
 			occupied++;
-			links+=n;
+			links+=count;
+			frames+=n;
 			peak=Math.max(peak,n);
 			// 引用框从 side(n) 均匀缩至 16。以边长 340px 的中央画面为基准。
 			if (n>1) {
@@ -44,12 +47,12 @@ function evaluate(axes,counts) {
 		}
 	}
 	const contrast=delta/mass;
-	const loss=5*(density-.55)**2 + 2*crowded/links + .075*Math.max(0,peak-5)
+	const loss=5*(density-.55)**2 + 2*crowded/frames + .075*Math.max(0,peak-5)
 		+ 12*offset**2 + 1.8*imbalance**2 + 3*Math.max(0,Math.abs(contrast-.55)-.12)**2;
-	return {axes,loss,density,offset,imbalance,contrast,links,peak};
+	return {axes,loss,density,offset,imbalance,contrast,links,peak,frames};
 }
 
-export function chooseCut(roots) {
+export function chooseCut(roots,compressed=false) {
 	if (roots.length<2 || roots.length>26) return;
 	const edges=[];
 	for (const group of roots) for (const from of group.members) {
@@ -66,7 +69,7 @@ export function chooseCut(roots) {
 			counts[i*k+j]++;
 			if (refs) (refs[i][j]??=[]).push(edge);
 		}
-		return evaluate(axes,counts);
+		return evaluate(axes,counts,compressed);
 	}
 	// 每步展开一个节点。保留六个候选继续试，允许经过暂时变差的中间构图。
 	const initial=project(roots), seen=new Set();
