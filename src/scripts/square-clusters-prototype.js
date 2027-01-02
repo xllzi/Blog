@@ -74,8 +74,8 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 		[[ring('a',78)+ring('b',60)+ring('c',42),'对角入口'],[ring('d',52),'一条引用'],[ring('e',68)+ring('f',16),'两条引用']]);
 	if (cut) {
 		const pct=x=>(100*x).toFixed(1)+'%';
-		const summary=({axes,density,peak,offset,imbalance,contrast,links,frames})=>
-			`${axes.length} 阶 · ${links} 条引用画 ${frames} 框 · 占用 ${pct(density)} · 最多 ${peak} 圈 · 重心偏移 ${pct(offset)} · 象限差 ${pct(imbalance)} · 邻格差 ${pct(contrast)}`;
+		const summary=({axes,density,occupied,eligible,peak,offset,imbalance,contrast,links,frames})=>
+			`${axes.length} 阶 · ${links} 条引用画 ${frames} 框 · 分量内占用 ${occupied}/${eligible}（${pct(density)}） · 最多 ${peak} 圈 · 重心偏移 ${pct(offset)} · 象限差 ${pct(imbalance)} · 邻格差 ${pct(contrast)}`;
 		const report=document.createElement('details');
 		const head=document.createElement('summary');
 		head.textContent='构图比较 · 逐条与 log₂';
@@ -84,6 +84,7 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 		const pair=(a,b,key='loss')=>a[key].toFixed(3)+' / '+b[key].toFixed(3);
 		for (const text of [
 			'从 '+components.length+' 个独立分量出发，每次展开一个分量或子簇。未展开的分量留在外围。',
+			'占用率只统计各分量内部的非对角格。不同分量之间必然留白，这些空格不计入分母。',
 			'自适应　'+summary(cut.best),'log₂　'+summary(logCut.best),
 			'固定切法，比较损失（逐条 / log₂，越低越好）',
 			'自适应选的 '+cut.children.length+' 阶　'+pair(cut.best,logOnLinear),
@@ -285,7 +286,7 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 		}
 		if (adaptive) {
 			const {density,peak,links,frames:total}=current.best;
-			$('stats').textContent=links+' 条'+(mode==='log2'?' / '+total+' 框':'')+' · 占用 '+Math.round(density*100)+'% · 最多 '+peak+' 圈';
+			$('stats').textContent=links+' 条'+(mode==='log2'?' / '+total+' 框':'')+' · 分量内占用 '+Math.round(density*100)+'% · 最多 '+peak+' 圈';
 		}
 		const border=document.createElement('div');
 		border.className='frame-ink';

@@ -3,6 +3,18 @@ export const bands = n => Math.min(5,2+Math.floor(Math.log10(n)));
 export const side = count => 84-32/count;
 export const logFrames = n => n ? 1+Math.floor(Math.log2(n)) : 0;
 
+// 只有同一连通分量内的两条不同轴才可能有引用。编号 0 是虚拟根。
+function eligibleCells(axes) {
+	const sizes=new Map();
+	for (let root of axes) {
+		while (root.parent && root.parent.i!==0) root=root.parent;
+		sizes.set(root,(sizes.get(root)??0)+1);
+	}
+	let cells=0;
+	for (const n of sizes.values()) cells+=n*(n-1);
+	return cells;
+}
+
 // 墨量用各圈边长之和估算，忽略统一线宽、抖动和外围。四象限按格子实际覆盖面积分摊。
 function evaluate(axes,counts,compressed) {
 	const k=axes.length, quadrants=[0,0,0,0], ink=[];
@@ -36,7 +48,8 @@ function evaluate(axes,counts,compressed) {
 		quadrants[2]+=weight*l*(1-t);
 		quadrants[3]+=weight*(1-l)*(1-t);
 	}
-	const density=occupied/(k*(k-1)), offset=Math.hypot(x,y)/total;
+	const eligible=eligibleCells(axes);
+	const density=occupied/eligible, offset=Math.hypot(x,y)/total;
 	const imbalance=Math.sqrt(quadrants.reduce((s,q)=>s+(q*4/total-1)**2,0)/4);
 	// 相邻格墨量差除以相邻格墨量和，空白也参与。给疏密起伏留一个区间。
 	let delta=0, mass=0;
@@ -50,7 +63,7 @@ function evaluate(axes,counts,compressed) {
 	const pressure=2*crowded/frames + .075*Math.max(0,peak-5);
 	const loss=5*(density-.55)**2 + pressure
 		+ 12*offset**2 + 1.8*imbalance**2 + 3*Math.max(0,Math.abs(contrast-.55)-.12)**2;
-	return {axes,loss,density,offset,imbalance,contrast,links,peak,frames,pressure};
+	return {axes,loss,density,occupied,eligible,offset,imbalance,contrast,links,peak,frames,pressure};
 }
 
 // 同一个切法固定行列顺序，单独替换圈数规则，便于比较。
