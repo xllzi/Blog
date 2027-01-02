@@ -1,0 +1,27 @@
+{import.meta.env.DEV && (
+	<nav id="switcher" aria-label="切换原型">
+		<button aria-label="上一个方案" data-step="-1">←</button>
+		<span id="current"></span>
+		<button aria-label="下一个方案" data-step="1">→</button>
+	</nav>
+)}
+<script>
+	function cycle(step: number) {
+		const url = new URL(location.href);
+		const index = ['A','B','C'].indexOf(document.querySelector('#prototype')?.getAttribute('data-variant') ?? 'A');
+		url.searchParams.set('variant', 'ABC'[(index + step + 3) % 3]);
+		history.replaceState(null, '', url);
+		window.dispatchEvent(new Event('prototypechange'));
+	}
+	document.querySelectorAll<HTMLButtonElement>('#switcher button').forEach(button => {
+		button.onclick = () => cycle(Number(button.dataset.step));
+	});
+	document.addEventListener('keydown', e => {
+		if (e.target instanceof HTMLElement && (e.target.matches('input, textarea, select') || e.target.isContentEditable)) return;
+		if (e.altKey || e.ctrlKey || e.metaKey) return;
+		if (['ArrowLeft','ArrowRight'].includes(e.key)) {
+			e.preventDefault();
+			cycle(e.key === 'ArrowRight' ? 1 : -1);
+		}
+	});
+</script>
