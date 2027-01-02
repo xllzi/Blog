@@ -2,6 +2,11 @@ import { clusterNotes } from './square-hierarchy-prototype.js';
 import { chooseCut, scoreCut, bands, side, logFrames } from './square-cuts-prototype.js';
 export { clusterNotes };
 
+// 对角格保留较大的中心留白。圈数越多，内框越小，圈间等距。
+function diagonalSide(count,i) {
+	return count===1 ? 78 : 78-i*(78-108/count)/(count-1);
+}
+
 // 固定层次的对照布局只展开最深分量的第一层。自适应搜索直接从全部分量出发。
 function comparisonView(components,tree) {
 	const depth=components[0].depth;
@@ -71,7 +76,7 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 	const around=()=>current===top && mode==='rim';
 	caption('引用矩阵','', '',
 		'行引用列。非对角格通常一框一条。log₂ 模式每翻倍加一圈，从外到内依次收录第 1、2–3、4–7、8–15… 条，点按可逐条查看。对角线是组或笔记，开口表示目标缺失。外围是未展开的独立分量，可能有内部引用。每篇加入来往引用最多的簇，无联系或已满则新建。上层按归一化的双向引用强度合并，每组最多五项。',
-		[[ring('a',78)+ring('b',60)+ring('c',42),'对角入口'],[ring('d',52),'一条引用'],[ring('e',68)+ring('f',16),'两条引用']]);
+		[[['a','b','c'].map((key,i)=>ring(key,diagonalSide(3,i))).join(''),'对角入口'],[ring('d',52),'一条引用'],[ring('e',68)+ring('f',16),'两条引用']]);
 	if (cut) {
 		const pct=x=>(100*x).toFixed(1)+'%';
 		const summary=({axes,density,occupied,eligible,peak,offset,imbalance,contrast,links,frames})=>
@@ -315,7 +320,7 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 					const gap=!branch && source.links.some(l=>!places.has(l.target));
 					const count=branch ? bands(source.members.length) :
 						Math.min(5,1+Math.floor(Math.log2(Math.max(1,source.sections.length))));
-					for (let i=0;i<count;i++) drawing+=ring(key+i,78-i*14,{open:gap && i===0,width:Math.max(.45,Math.min(1.2,cellPx*.05))});
+					for (let i=0;i<count;i++) drawing+=ring(key+i,diagonalSide(count,i),{open:gap && i===0,width:Math.max(.45,Math.min(1.2,cellPx*.05))});
 				} else if (refs) {
 					const count=frames(refs);
 					const step=(side(count)-16)/Math.max(1,count-1);

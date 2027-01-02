@@ -25,6 +25,7 @@ function evaluate(axes,counts,compressed) {
 		let weight=0;
 		if (i===j) {
 			const b=bands(axes[i].members.length);
+				// 对角格按原圈距估计视觉重量，微调绘制间距时保持切法与排列稳定。
 			weight=b*(78-7*(b-1));
 		} else if (n) {
 			occupied++;
