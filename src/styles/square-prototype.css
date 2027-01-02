@@ -183,6 +183,12 @@ path.dim { opacity: .08; }
 [data-variant=C] #art { overflow: clip; }
 
 /* D · 顶层稀疏矩阵和逐层展开的子簇。 */
+@media (min-width: 1051px) and (min-height: 720px) {
+	#prototype[data-variant=D] { --size: min(62svh, 48vw, 820px); }
+}
+#prototype.pure[data-variant=D] { --size: min(92svh, 92vw, 1080px); }
+#cut-report summary { cursor: pointer; }
+#cut-report p { margin: 8px 0; line-height: 1.65; }
 #atlas,#field { position: absolute; inset: 0; }
 #field.window { touch-action: none; }
 #slice { position: absolute; bottom: calc(100% + 5px); left: 9%; width: 82%; height: 20px; }

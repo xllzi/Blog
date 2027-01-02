@@ -85,6 +85,8 @@ flowchart LR
 
 ## 本地开发
 
+「平方」封面原型的算法、取舍和复现入口见 [ADR 0001 · 按引用关系递归聚类](./docs/adr/0001-square-generative-cover.md)。
+
 使用 Node.js 22.23.4 或更高版本。在仓库根目录安装依赖并启动后台服务。
 
 ```sh

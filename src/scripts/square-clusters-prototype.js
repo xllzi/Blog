@@ -1,4 +1,5 @@
 import { clusterNotes } from './square-hierarchy-prototype.js';
+import { chooseCut, bands, side } from './square-cuts-prototype.js';
 export { clusterNotes };
 
 // 外围只挪走顶层入度、出度都为零的组。保留原始下标，矩阵格仍取原来的引用列表。
@@ -42,16 +43,37 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 	const history = [];
 	const large=roots.length>5;
 	const {center,rim}=splitAxes(top);
+	const cut=chooseCut(center.map(i=>roots[i]));
 	const modes=large ? [['weighted','按篇数'],['equal','等宽'],['window','局部']] : [['equal','等宽']];
 	if (rim.length) modes.unshift(['rim','外围']);
+	if (cut) modes.unshift(['adaptive','自适应']);
 	const layout=new URLSearchParams(location.search).get('layout');
 	let mode=modes.some(([id])=>id===layout) ? layout : modes[0][0], start=0;
 	const name=c=>c.children?'分组 '+c.i:'簇 '+c.i;
-	let current=top, selected=null;
+	const home=()=>mode==='adaptive'?cut:top;
+	let current=home(), selected=null;
 	const around=()=>current===top && mode==='rim';
 	caption('引用矩阵','', '',
-		'每篇加入来往引用最多的簇。无引用或该簇已满时另起一簇。再按簇间双向引用数除以双方对外引用量的几何平均数，从高到低合并，每组最多五项。逐层重复，在下一次合并会消掉全部跨组引用前停下。外围每格代表一个没有跨组引用的组，方框大小随组内小节数变化。中央显示其余组的引用矩阵。对角线可展开，行是出处，列是去处。开口表示有尚未发表的链接。',
-		[[ring('a',78)+ring('b',60)+ring('c',42),'子簇'],[ring('d',26),'少量引用'],[ring('e',58)+ring('f',30),'较多引用']]);
+		'行引用列，非对角格从外到内一框一条，点按可查原文。对角线是组或笔记，开口表示目标缺失。外围组只有内部引用或没有引用。每篇加入来往引用最多的簇，无联系或已满则新建。上层按归一化的双向引用强度合并，每组最多五项。',
+		[[ring('a',78)+ring('b',60)+ring('c',42),'对角入口'],[ring('d',52),'一条引用'],[ring('e',68)+ring('f',16),'两条引用']]);
+	if (cut) {
+		const pct=x=>(100*x).toFixed(1)+'%';
+		const summary=({axes,density,peak,offset,imbalance,contrast})=>
+			`${axes.length} 阶 · 占用 ${pct(density)} · 最多 ${peak} 圈 · 重心偏移 ${pct(offset)} · 象限差 ${pct(imbalance)} · 邻格差 ${pct(contrast)}`;
+		const report=document.createElement('details');
+		const head=document.createElement('summary');
+		head.textContent='构图比较 · '+cut.tried+' 种切法';
+		report.append(head);
+		for (const text of ['原层次　'+summary(cut.initial),'自适应　'+summary(cut.best),
+			'自适应允许分支停在不同深度，再交换同级分支的位置（本次 '+cut.swaps+' 次）。中央非对角占用暂取 55% 为目标。按线长估计墨量，兼顾圈距、重心与四象限均衡，允许邻格疏密有别。',
+			'中央各组篇数　'+cut.best.axes.map(c=>c.members.length).join(' · ')]) {
+			const p=document.createElement('p');
+			p.textContent=text;
+			report.append(p);
+		}
+		$('method').before(report);
+		report.id='cut-report';
+	}
 	$('method').append(document.createElement('br'),'各轮簇数　'+levels.join(' → '));
 	const button = (parent,text,title,fn) => {
 		const b=document.createElement('button');
@@ -116,14 +138,16 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 		field.replaceChildren();
 		tools.replaceChildren();
 		if (history.length) button(tools,'↖ 返回','返回上一视图',back);
-		if (current!==top) {
-			if (current.parent!==top) button(tools,'上层','查看父级矩阵',()=>visit(current.parent));
-			button(tools,'全览','显示顶层矩阵',()=>visit(top));
+		if (current!==home()) {
+			if (current.parent!==top && !home().children?.includes(current)) button(tools,'上层','查看父级矩阵',()=>visit(current.parent));
+			button(tools,'全览','显示顶层矩阵',()=>visit(home()));
 		} else if (modes.length>1) {
 			for (const [id,label] of modes) {
 				const b=button(tools,label,label,()=>{
 					reset();
 					mode=id;
+					current=home();
+					history.length=0;
 					const url=new URL(location.href);
 					url.searchParams.set('layout',mode);
 					window.history.replaceState(null,'',url);
@@ -192,7 +216,7 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 		const title=$('title').textContent;
 		for (const [i,index] of rim.entries()) {
 			const c=roots[index], count=c.members.length;
-			const label=`外围 · 第 ${index+1} 组 · ${count} 篇`;
+			const label=`外围 · ${name(c)} · ${count} 篇`;
 			const b=button(outer,'',label,()=>visit(c));
 			const [x,y]=points[i];
 			b.style.gridArea=(y+1)+' / '+(x+1);
@@ -209,7 +233,8 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 	function matrix() {
 		const branch=current.children;
 		const items=branch??current.members;
-		const outer=current===top && !!branch;
+		const adaptive=current===cut;
+		const outer=current===home() && !!branch;
 		const local=outer && large && mode==='window';
 		const first=local?start:0, end=local?start+5:items.length;
 		const weighted=outer && large && mode==='weighted';
@@ -221,7 +246,7 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 		field.classList.toggle('window',local);
 		level.textContent=outer ? (local?'局部':'全览')+' · '+items.length+' × '+items.length : branch ? '簇间矩阵 · 第 '+current.depth+' 层' : '簇内矩阵 · 笔记';
 		$('title').textContent=local ? '第 '+(first+1)+'–'+end+' 组，共 '+items.length+' 组' :
-			(outer?'全部笔记':name(current))+' · '+current.members.length+' 篇';
+			(outer?'全部笔记 · '+notes.length:name(current)+' · '+current.members.length)+' 篇';
 		if (branch) {
 			const rows=current.refs.slice(first,end);
 			const count=rows.reduce((total,row)=>total+row.slice(first,end).reduce((n,refs)=>n+refs.length,0),0);
@@ -229,11 +254,15 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 		} else {
 			$('stats').textContent='簇 '+current.i+' · '+items.length+' 篇';
 		}
-		if (around()) {
-			level.textContent='外围 · '+(axes.length ? axes.length+' × '+axes.length : '独立组');
+		if (around() || adaptive) {
+			level.textContent=(adaptive?'自适应':'外围')+' · '+(axes.length ? axes.length+' × '+axes.length : '独立组');
 			$('title').textContent='矩阵 '+axes.length+' 组 · 外围 '+rim.length+' 组';
-			drawRim();
+			if (rim.length) drawRim();
 			if (!axes.length) { highlight(); return; }
+		}
+		if (cut && (adaptive || around() || (outer && mode==='equal' && !rim.length))) {
+			const {density,peak,links}=adaptive?cut.best:cut.initial;
+			$('stats').textContent=links+' 条 · 占用 '+Math.round(density*100)+'% · 最多 '+peak+' 圈';
 		}
 		const border=document.createElement('div');
 		border.className='frame-ink';
@@ -251,7 +280,8 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 				const dest=items[col], x=position.get(col);
 				const cellPx=Math.min(weights[y],weights[x])*px;
 				const self=r===col;
-				const refs=refCount(r,col);
+				const entries=self ? [] : branch ? current.refs[r][col]??[] : source.links.filter(l=>l.target===dest.id);
+				const refs=entries.length;
 				const key=branch ? 'group'+source.i+':'+dest.i : source.id+':'+dest.id;
 				const label=branch ? (self?'展开'+name(source)+'，'+source.members.length+' 篇':
 					name(source)+' 引用 '+name(dest)+'，'+refs+' 条') :
@@ -259,18 +289,20 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 				let drawing='';
 				if (self) {
 					const gap=!branch && source.links.some(l=>!places.has(l.target));
-					const bands=branch ? Math.min(5,2+Math.floor(Math.log10(source.members.length))) :
+					const count=branch ? bands(source.members.length) :
 						Math.min(5,1+Math.floor(Math.log2(Math.max(1,source.sections.length))));
-					for (let i=0;i<bands;i++) drawing+=ring(key+i,78-i*14,{open:gap && i===0});
+					for (let i=0;i<count;i++) drawing+=ring(key+i,78-i*14,{open:gap && i===0,width:Math.max(.45,Math.min(1.2,cellPx*.05))});
 				} else if (refs) {
-					if (branch) {
-						const size=24+10*Math.min(4,Math.floor(Math.log2(refs)));
-						drawing=ring(key,size)+(refs>=4?ring(key+'r',size-24):'');
-					} else drawing=ring(key,43)+(refCount(col,r)?ring(key+'r',22):'');
+					const step=(side(refs)-16)/Math.max(1,refs-1);
+					const width=Math.max(.4,Math.min(1.2,cellPx*.065,step*cellPx*.0035));
+					for (const [i,entry] of entries.entries()) {
+						const {from,ref}=branch?entry:{from:source,ref:entry};
+						const id=from.id+'/'+from.links.indexOf(ref);
+						drawing+=ring(id,side(refs)-i*step,{width,reference:true});
+					}
 				}
-				if (drawing && cellPx<14) drawing=ring(key,cellPx<6?48:70,{width:Math.min(1,cellPx*.45)});
 				const b=button(field,'',label,()=>{
-					if (self && outer && large && !local && !around() && cellPx<28) {
+					if (self && outer && large && !local && !around() && !adaptive && cellPx<28) {
 						save(); reset(); mode='window';
 						start=Math.max(0,Math.min(r-2,items.length-5)); render();
 						return;
@@ -314,7 +346,8 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 		for (const b of field.querySelectorAll('.address')) b.classList.remove('active','related');
 		field.classList.toggle('reading',!!pair);
 		if (!pair) {
-			if (around()) $('hint').textContent='外围每格一组，没有跨组引用。点按可展开。';
+			if (current===cut) $('hint').textContent='分支按需展开。非对角格一框一条，点按查看出处。';
+			else if (around()) $('hint').textContent='外围每格一组，没有跨组引用。点按可展开。';
 			else if ($('slice')) $('hint').textContent='拖动滑杆或滚轮，沿对角线查看相邻五组。';
 			else if (current===top && large) $('hint').textContent='点对角线进入分组。小格可点按放大。';
 			else $('hint').textContent=branch?'点对角线进入子簇，点其余格追溯原文。':'点对角线看笔记，点其余格看谁引用了谁。';
@@ -350,17 +383,17 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 			info.append(why);
 		} else {
 			const sizes=document.createElement('small');
-			sizes.textContent='两组分别包含 '+roots[r].members.length+' 篇和 '+roots[c].members.length+' 篇笔记。';
+			sizes.textContent='两组分别包含 '+current.children[r].members.length+' 篇和 '+current.children[c].members.length+' 篇笔记。';
 			info.append(sizes);
 		}
 		if (refCount(c,r)) button(info,'查看反向引用','查看反向引用',()=>{
 			selected=[c,r]; highlight(); detail(c,r);
 		});
-		for (const {from,ref} of refs) {
+		for (const [i,{from,ref}] of refs.entries()) {
 			const dest=places.get(ref.target).members.find(n=>n.id===ref.target);
 			const el=document.createElement('div');
 			el.className='entry';
-			el.innerHTML=link(from,ref.from)+'<small>引用了</small>'+link(dest,ref.anchor);
+			el.innerHTML='<small>从外向内 · 第 '+(i+1)+' 圈</small>'+link(from,ref.from)+'<small>引用了</small>'+link(dest,ref.anchor);
 			info.append(el);
 			for (const [n,action] of [[from,'定位出处'],[dest,'定位去处']]) {
 				button(el,action+' · 簇 '+places.get(n.id).i,action+' '+n.title,()=>visit(places.get(n.id),n));
@@ -391,10 +424,10 @@ export function VariantD({notes, caption, ring, svg, esc, link, showGuide, clear
 			for (const l of a.links) route(places.get(l.target)?.members.find(n=>n.id===l.target),'引用',l);
 			for (const {n,ref} of incoming.get(a.id)??[]) route(n,'被引用',ref);
 		} else {
-			for (const l of refs) {
+			for (const [i,l] of refs.entries()) {
 				const el=document.createElement('div');
 				el.className='entry';
-				el.innerHTML=link(a,l.from,l.label)+'<small>指向</small>'+link(b,l.anchor);
+				el.innerHTML='<small>从外向内 · 第 '+(i+1)+' 圈</small>'+link(a,l.from,l.label)+'<small>指向</small>'+link(b,l.anchor);
 				$('inspect').append(el);
 			}
 			route(b,'定位笔记');
