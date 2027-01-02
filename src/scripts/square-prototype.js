@@ -325,7 +325,7 @@ function draw() {
 	$('source').textContent = count <= real.length ? '数据来自博客已发表的笔记，按发表日期排列。' :
 		`${real.length} 篇实录，另有 ${count-real.length} 篇模拟。模拟小节从原文抽样，引用偏向近期，模拟日期随机插入停笔期，仅供观察构图。`;
 	$('presets').replaceChildren();
-	for (const n of new Set([1,real.length,25,100,limit])) {
+	for (const n of new Set([1,real.length,25,100,300,limit])) {
 		const button = document.createElement('button');
 		button.textContent = n===real.length ? '实录' : n;
 		button.setAttribute('aria-pressed',String(n===count));
