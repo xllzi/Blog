@@ -1,10 +1,11 @@
 // PROTOTYPE — /prototype/cover. All dates and anchors come from published posts.
 // Simulated notes resample sections, never enter the collection and have no URL.
+import { VariantD } from './square-clusters-prototype.js';
 const $ = id => document.getElementById(id);
 const root = $('prototype');
 const real = JSON.parse(root.dataset.notes);
 const limit = Math.max(1000, real.length);
-const names = { A: '切片', B: '年轮', C: '互引' };
+const names = { A: '切片', B: '年轮', C: '互引', D: '簇' };
 const flags = ['小节', '含公式', '下级标题', '含代码输入', '标题带问号'];
 const svg = body => `<svg viewBox="0 0 100 100" fill="none" aria-hidden="true">${body}</svg>`;
 const esc = s => String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
@@ -79,6 +80,7 @@ function showGuide(show) {
 }
 function clearSelection() {
 	pinned = null;
+	$('atlas')?.clear();
 	$('inspect').hidden = true;
 	$('art').querySelectorAll('.active,.related').forEach(el => el.classList.remove('active','related'));
 }
@@ -313,6 +315,7 @@ function draw() {
 	notes = corpus.slice(0,count);
 	$('timeline').hidden = true;
 	$('art').querySelector('.matrix')?.remove();
+	$('atlas')?.remove();
 	$('minus').disabled = count === 1;
 	$('plus').disabled = count === limit;
 	$('current').textContent = variant + '　' + names[variant];
@@ -331,7 +334,8 @@ function draw() {
 	$('seed').value = seed;
 	$('jitter').value = jitter;
 	$('offset').textContent = jitter+'%';
-	({A:VariantA,B:VariantB,C:VariantC})[variant]();
+	if (variant==='D') VariantD({notes,caption,ring,svg,esc,link,showGuide,clearSelection});
+	else ({A:VariantA,B:VariantB,C:VariantC})[variant]();
 	const url = new URL(location.href);
 	for (const [key,value] of Object.entries({variant,n:count,seed,jitter})) url.searchParams.set(key,value);
 	if (horizon>Math.max(real.length,count)) url.searchParams.set('end',horizon);

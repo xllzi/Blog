@@ -8,8 +8,9 @@
 <script>
 	function cycle(step: number) {
 		const url = new URL(location.href);
-		const index = ['A','B','C'].indexOf(document.querySelector('#prototype')?.getAttribute('data-variant') ?? 'A');
-		url.searchParams.set('variant', 'ABC'[(index + step + 3) % 3]);
+		const variants = 'ABCD';
+		const index = variants.indexOf(document.querySelector('#prototype')?.getAttribute('data-variant') ?? 'A');
+		url.searchParams.set('variant', variants[(index + step + variants.length) % variants.length]);
 		history.replaceState(null, '', url);
 		window.dispatchEvent(new Event('prototypechange'));
 	}
